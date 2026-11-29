@@ -4561,8 +4561,7 @@ class _ProfilePageState extends State<ProfilePage> {
               textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
           ]),
         ),
-        const SizedBox(height: 8),
-        const SizedBox(height: 12),
+        const SizedBox(height: 20),
         ...[
           ('Ad soyad düzenle', Icons.person_outline, () => editName(snapshot.data!['full_name']?.toString() ?? '')),
           ('Telefon numarasını düzenle', Icons.phone_outlined, () => editPhone(snapshot.data!['phone']?.toString() ?? '')),
