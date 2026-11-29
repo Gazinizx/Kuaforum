@@ -1083,7 +1083,7 @@ class _CustomerHomeState extends State<CustomerHome> {
   String _firstName(String value) {
     final name = value.trim();
     if (name.isEmpty) return 'Güzellik';
-    return name.split(RegExp(r'\\s+')).first;
+    return name.split(RegExp(r'\s+')).first;
   }
 
   String _appointmentDate(dynamic raw) {
