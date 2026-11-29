@@ -4511,30 +4511,58 @@ class _ProfilePageState extends State<ProfilePage> {
   Widget build(BuildContext context) => FutureBuilder<Map<String, dynamic>>(
     future: profile,
     builder: (context, snapshot) => PageBody(children: [
-      Center(child: Stack(children: [
-        CircleAvatar(
-          radius: 48,
-          backgroundColor: blush,
-          backgroundImage: snapshot.data?['avatar_url'] != null ? NetworkImage(snapshot.data!['avatar_url'].toString()) : null,
-          child: snapshot.data?['avatar_url'] == null ? const Icon(Icons.person, size: 55, color: wine) : null,
-        ),
-        Positioned(right: 0, bottom: 0, child: IconButton.filled(
-          style: IconButton.styleFrom(backgroundColor: wine),
-          onPressed: uploading ? null : uploadAvatar,
-          icon: uploading ? const SizedBox(width: 18,height: 18,child: CircularProgressIndicator(strokeWidth: 2,color: Colors.white)) : const Icon(Icons.camera_alt, color: Colors.white, size: 18),
-        )),
-      ])),
-      const SizedBox(height: 10),
       if (snapshot.connectionState == ConnectionState.waiting)
-        const Center(child: CircularProgressIndicator(color: wine))
+        const Padding(padding: EdgeInsets.all(32),
+          child: Center(child: CircularProgressIndicator(color: wine)))
       else if (snapshot.hasError)
-        Text('Profil yüklenemedi: ${snapshot.error}', style: const TextStyle(color: wine))
+        Padding(padding: const EdgeInsets.all(20),
+          child: Text('Profil yüklenemedi: ${snapshot.error}',
+            textAlign: TextAlign.center, style: const TextStyle(color: wine)))
       else ...[
-        Text(snapshot.data!['full_name']?.toString() ?? 'Kuaförüm kullanıcısı',
-          textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: ink)),
-        Text(snapshot.data!['email']?.toString() ?? '', textAlign: TextAlign.center, style: const TextStyle(color: muted)),
-        Text(snapshot.data!['phone']?.toString() ?? 'Telefon eklenmemiş', textAlign: TextAlign.center, style: const TextStyle(color: muted)),
-        const SizedBox(height: 20),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(18, 22, 18, 20),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [Color(0xFF6E2038), Color(0xFFC45B78)],
+              begin: Alignment.topLeft, end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(24),
+            boxShadow: [BoxShadow(color: wine.withOpacity(.14),
+              blurRadius: 18, offset: const Offset(0, 7))],
+          ),
+          child: Column(children: [
+            Center(child: Stack(children: [
+              CircleAvatar(
+                radius: 48,
+                backgroundColor: Colors.white,
+                backgroundImage: snapshot.data?['avatar_url'] != null
+                  ? NetworkImage(snapshot.data!['avatar_url'].toString()) : null,
+                child: snapshot.data?['avatar_url'] == null
+                  ? const Icon(Icons.person, size: 55, color: wine) : null,
+              ),
+              Positioned(right: 0, bottom: 0, child: IconButton.filled(
+                style: IconButton.styleFrom(backgroundColor: Colors.white),
+                onPressed: uploading ? null : uploadAvatar,
+                icon: uploading
+                  ? const SizedBox(width: 18, height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: wine))
+                  : const Icon(Icons.camera_alt, color: wine, size: 18),
+              )),
+            ])),
+            const SizedBox(height: 12),
+            Text(snapshot.data!['full_name']?.toString() ?? 'Kuaförüm kullanıcısı',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Colors.white)),
+            const SizedBox(height: 4),
+            Text(snapshot.data!['email']?.toString() ?? '',
+              textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
+            Text(snapshot.data!['phone']?.toString() ?? 'Telefon eklenmemiş',
+              textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
+          ]),
+        ),
+        const SizedBox(height: 8),
+        const SizedBox(height: 12),
         ...[
           ('Ad soyad düzenle', Icons.person_outline, () => editName(snapshot.data!['full_name']?.toString() ?? '')),
           ('Telefon numarasını düzenle', Icons.phone_outlined, () => editPhone(snapshot.data!['phone']?.toString() ?? '')),
