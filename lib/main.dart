@@ -801,7 +801,14 @@ class _BusinessDirectoryPageState extends State<BusinessDirectoryPage> {
   List<Map<String, dynamic>> employeeResults = [];
   bool loading = false;
   bool employeeMode = false;
+  bool onlyOpen = false;
   String error = '';
+
+  @override
+  void initState() {
+    super.initState();
+    findBusinesses();
+  }
 
   @override
   void dispose() { search.dispose(); super.dispose(); }
@@ -821,6 +828,7 @@ class _BusinessDirectoryPageState extends State<BusinessDirectoryPage> {
           query = query.or('name.ilike.%$safeTerm%,address.ilike.%$safeTerm%');
         }
       }
+      if (onlyOpen) query = query.eq('is_temporarily_closed', false);
       final rows = await query.order('name').limit(40);
       final mapped = List<Map<String, dynamic>>.from(rows);
       for (final business in mapped) {
@@ -875,27 +883,38 @@ class _BusinessDirectoryPageState extends State<BusinessDirectoryPage> {
     backgroundColor: cream,
     appBar: AppBar(title: const Text('Kuaför keşfet')),
     body: Column(children: [
-      Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 4), child: Row(children: [
-        ChoiceChip(
-          label: const Text('İşletmeler'),
-          selected: !employeeMode,
-          selectedColor: blush,
-          onSelected: (_) {
-            setState(() { employeeMode = false; });
-            findBusinesses();
-          },
-        ),
-        const SizedBox(width: 8),
-        ChoiceChip(
-          label: const Text('Çalışanlar'),
-          selected: employeeMode,
-          selectedColor: blush,
-          onSelected: (_) {
-            setState(() { employeeMode = true; });
-            findEmployees();
-          },
-        ),
-      ])),
+      Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 4), child: Wrap(
+        spacing: 8, runSpacing: 8, children: [
+          ChoiceChip(
+            label: const Text('İşletmeler'),
+            selected: !employeeMode,
+            selectedColor: blush,
+            onSelected: (_) {
+              setState(() { employeeMode = false; onlyOpen = false; });
+              findBusinesses();
+            },
+          ),
+          ChoiceChip(
+            label: const Text('Çalışanlar'),
+            selected: employeeMode,
+            selectedColor: blush,
+            onSelected: (_) {
+              setState(() { employeeMode = true; onlyOpen = false; });
+              findEmployees();
+            },
+          ),
+          if (!employeeMode)
+            FilterChip(
+              label: const Text('Şu an açık'),
+              selected: onlyOpen,
+              selectedColor: blush,
+              onSelected: (value) {
+                setState(() => onlyOpen = value);
+                findBusinesses();
+              },
+            ),
+        ],
+      )),
       Padding(padding: const EdgeInsets.all(16), child: TextField(
         controller: search,
         textInputAction: TextInputAction.search,
@@ -933,7 +952,21 @@ class _BusinessDirectoryPageState extends State<BusinessDirectoryPage> {
                     ));
                   }).toList())
             : results.isEmpty
-              ? const Center(child: Text('İşletme aramak için yukarıya yaz.', style: TextStyle(color: muted)))
+              ? Center(child: Padding(
+                  padding: const EdgeInsets.all(28),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    const Icon(Icons.storefront_outlined, size: 42, color: rose),
+                    const SizedBox(height: 10),
+                    Text(onlyOpen
+                      ? 'Şu anda açık işletme bulunamadı.'
+                      : 'Aramana uygun işletme bulunamadı.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: ink, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 5),
+                    const Text('Farklı bir isim veya adres deneyebilirsin.',
+                      textAlign: TextAlign.center, style: TextStyle(color: muted)),
+                  ]),
+                ))
               : ListView(padding: const EdgeInsets.symmetric(horizontal: 16), children:
                   results.map((business) {
                     final logo = business['logo_public_url'] as String?;
@@ -2675,7 +2708,8 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
       final visible = all.where((item) {
         final status = item['status'] as String? ?? '';
         if (filter == 'Aktif') return status == 'pending' || status == 'confirmed';
-        if (filter == 'Geçmiş') return status == 'completed' || status == 'cancelled' || status == 'no_show';
+        if (filter == 'Geçmiş') return status == 'completed' || status == 'no_show';
+        if (filter == 'İptal') return status == 'cancelled';
         return status == 'pending';
       }).toList();
       return RefreshIndicator(
@@ -2709,6 +2743,7 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
               _Chip('Aktif', active: filter == 'Aktif', onTap: () => setState(() => filter = 'Aktif')),
               _Chip('Bekleyen', active: filter == 'Bekleyen', onTap: () => setState(() => filter = 'Bekleyen')),
               _Chip('Geçmiş', active: filter == 'Geçmiş', onTap: () => setState(() => filter = 'Geçmiş')),
+              _Chip('İptal', active: filter == 'İptal', onTap: () => setState(() => filter = 'İptal')),
             ]),
             const SizedBox(height: 16),
             if (snapshot.connectionState == ConnectionState.waiting)
