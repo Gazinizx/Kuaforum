@@ -1587,7 +1587,17 @@ class _DiscoverPageState extends State<DiscoverPage> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
         children: [
-          const Text('Keşfet', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: ink)),
+          Row(children: [
+            const Expanded(child: Text('Keşfet',
+              style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: ink))),
+            IconButton(
+              tooltip: 'Kaydedilenler',
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) =>
+                Scaffold(appBar: AppBar(title: const Text('Kaydedilenler')),
+                  body: const SavedPostsPage()))),
+              icon: const Icon(Icons.bookmark_border_rounded, color: wine),
+            ),
+          ]),
           const SizedBox(height: 5),
           const Text('İşletmelerden ve çalışanlardan gerçek paylaşımlar.', style: TextStyle(color: muted)),
           const SizedBox(height: 16),
@@ -2490,7 +2500,17 @@ class _FollowingPageState extends State<FollowingPage> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
         children: [
-          const Text('Takip Edilen', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: ink)),
+          Row(children: [
+            const Expanded(child: Text('Takip Edilen',
+              style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: ink))),
+            IconButton(
+              tooltip: 'Kaydedilenler',
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) =>
+                Scaffold(appBar: AppBar(title: const Text('Kaydedilenler')),
+                  body: const SavedPostsPage()))),
+              icon: const Icon(Icons.bookmark_border_rounded, color: wine),
+            ),
+          ]),
           const SizedBox(height: 8),
           const Text('Takip ettiğin işletme ve çalışanların paylaşımları.', style: TextStyle(color: muted)),
           const SectionTitle('Senin akışın'),
