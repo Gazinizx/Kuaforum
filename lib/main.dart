@@ -1040,27 +1040,272 @@ class _NearbyBusinessesSectionState extends State<NearbyBusinessesSection> {
   );
 }
 
-class CustomerHome extends StatelessWidget {
+class CustomerHome extends StatefulWidget {
   final VoidCallback onShareTap;
   const CustomerHome({super.key, required this.onShareTap});
-  void open(BuildContext context,Widget page,String title)=>Navigator.push(context,MaterialPageRoute(builder:(_)=>Scaffold(appBar:AppBar(title:Text(title)),body:page)));
-  @override Widget build(BuildContext context)=>PageBody(children:[
-    const Text('Merhaba, Güzellik! ♡',style:TextStyle(fontSize:21,fontWeight:FontWeight.w800,color:ink)),const SizedBox(height:4),const Text('Bugün kendine biraz zaman ayır.',style:TextStyle(color:muted)),const SizedBox(height:16),
-    HeroPanel(eyebrow:'Stilini keşfet',title:'Hayal ettiğin saç stili burada',subtitle:'İlham al, sana en yakın salonu bul ve kolayca randevu oluştur.',icon:Icons.auto_awesome,button:'Şimdi keşfet  →',onTap:()=>open(context,const BusinessDirectoryPage(),'Kuaför keşfet')),
-    const SizedBox(height:15),const SearchBarBox(),SectionTitle('Yakınındaki Kuaförler',action:'Tümünü Gör →',onTap:()=>open(context,const BusinessDirectoryPage(),'Kuaför keşfet')),
-    const NearbyBusinessesSection(),const SectionTitle('Senin için seçtiklerimiz'),QuickTiles(onShareTap:onShareTap),
+  @override
+  State<CustomerHome> createState() => _CustomerHomeState();
+}
+
+class _CustomerHomeState extends State<CustomerHome> {
+  late Future<Map<String, dynamic>> homeData;
+
+  @override
+  void initState() {
+    super.initState();
+    homeData = _loadHomeData();
+  }
+
+  Future<Map<String, dynamic>> _loadHomeData() async {
+    final client = Supabase.instance.client;
+    final user = client.auth.currentUser;
+    if (user == null) return {};
+    final profile = await client.from('profiles')
+        .select('full_name')
+        .eq('id', user.id)
+        .maybeSingle();
+    final now = DateTime.now().toUtc().toIso8601String();
+    final upcomingRows = await client.from('appointments').select(
+      'id,starts_at,status,businesses(name),services(name),employees(display_name)'
+    ).eq('customer_id', user.id)
+      .inFilter('status', ['pending', 'confirmed'])
+      .gte('starts_at', now)
+      .order('starts_at')
+      .limit(1);
+    return {
+      'full_name': profile?['full_name']?.toString() ?? '',
+      'appointment': upcomingRows.isEmpty
+          ? null
+          : Map<String, dynamic>.from(upcomingRows.first as Map),
+    };
+  }
+
+  String _firstName(String value) {
+    final name = value.trim();
+    if (name.isEmpty) return 'Güzellik';
+    return name.split(RegExp(r'\\s+')).first;
+  }
+
+  String _appointmentDate(dynamic raw) {
+    final date = DateTime.tryParse(raw?.toString() ?? '')?.toLocal();
+    if (date == null) return 'Tarih bilgisi yok';
+    const days = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
+    const months = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+    final day = days[date.weekday - 1];
+    final month = months[date.month - 1];
+    final hour = date.hour.toString().padLeft(2, '0');
+    final minute = date.minute.toString().padLeft(2, '0');
+    return '$day, ${date.day} $month • $hour:$minute';
+  }
+
+  void _openPage(BuildContext context, Widget page, String title) {
+    Navigator.push(context, MaterialPageRoute(
+      builder: (_) => Scaffold(appBar: AppBar(title: Text(title)), body: page),
+    ));
+  }
+
+  void _openDirectory(BuildContext context) =>
+      _openPage(context, const BusinessDirectoryPage(), 'Kuaför keşfet');
+
+  void _openAppointments(BuildContext context) =>
+      _openPage(context, const AppointmentsPage(title: 'Randevularım'), 'Randevularım');
+
+  @override
+  Widget build(BuildContext context) => PageBody(children: [
+    FutureBuilder<Map<String, dynamic>>(
+      future: homeData,
+      builder: (context, snapshot) {
+        final name = _firstName(snapshot.data?['full_name']?.toString() ?? '');
+        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Merhaba, $name ♡',
+            style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w900, color: ink)),
+          const SizedBox(height: 5),
+          const Text('Kendine ayırdığın güzel bir gün olsun.',
+            style: TextStyle(color: muted, fontSize: 13)),
+          const SizedBox(height: 17),
+          if (snapshot.connectionState == ConnectionState.waiting)
+            const LinearProgressIndicator(minHeight: 2, color: rose, backgroundColor: blush)
+          else if (snapshot.hasError)
+            _HomeInfoCard(
+              icon: Icons.calendar_today_rounded,
+              title: 'Randevularını takip et',
+              subtitle: 'Yaklaşan randevularını görüntüle.',
+              actionLabel: 'Randevularım',
+              onTap: () => _openAppointments(context),
+            )
+          else if (snapshot.data?['appointment'] is Map)
+            _UpcomingAppointmentCard(
+              appointment: Map<String, dynamic>.from(snapshot.data!['appointment'] as Map),
+              dateLabel: _appointmentDate,
+              onTap: () => _openAppointments(context),
+            )
+          else
+            _HomeInfoCard(
+              icon: Icons.calendar_month_rounded,
+              title: 'Bir sonraki güzellik molan',
+              subtitle: 'Sana uygun salonu bul, randevunu kolayca oluştur.',
+              actionLabel: 'Randevu al',
+              onTap: () => _openDirectory(context),
+            ),
+        ]);
+      },
+    ),
+    const SizedBox(height: 17),
+    HeroPanel(
+      eyebrow: 'Stilini keşfet',
+      title: 'Yeni görünümün seni bekliyor',
+      subtitle: 'Salonları keşfet, çalışanların paylaşımlarından ilham al ve randevunu oluştur.',
+      icon: Icons.auto_awesome_rounded,
+      button: 'Salonları keşfet  →',
+      onTap: () => _openDirectory(context),
+    ),
+    const SizedBox(height: 15),
+    const SearchBarBox(hint: 'Salon veya çalışan ara...'),
+    SectionTitle('Kuaförleri keşfet',
+      action: 'Tümünü gör →', onTap: () => _openDirectory(context)),
+    const NearbyBusinessesSection(),
+    const SectionTitle('Kısayollar'),
+    QuickTiles(
+      onShareTap: widget.onShareTap,
+      onAppointmentsTap: () => _openAppointments(context),
+      onDiscoverTap: () => _openPage(context, const DiscoverPage(), 'Keşfet'),
+      onFollowingTap: () => _openPage(context, const FollowingPage(), 'Takip Edilen'),
+      onDirectoryTap: () => _openDirectory(context),
+    ),
   ]);
 }
+
+class _HomeInfoCard extends StatelessWidget {
+  final IconData icon;
+  final String title, subtitle, actionLabel;
+  final VoidCallback onTap;
+  const _HomeInfoCard({
+    required this.icon, required this.title, required this.subtitle,
+    required this.actionLabel, required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: Colors.white, borderRadius: BorderRadius.circular(19),
+      border: Border.all(color: blush),
+    ),
+    child: Row(children: [
+      Container(
+        width: 46, height: 46,
+        decoration: BoxDecoration(color: blush, borderRadius: BorderRadius.circular(14)),
+        child: Icon(icon, color: wine, size: 23),
+      ),
+      const SizedBox(width: 12),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: const TextStyle(color: ink, fontWeight: FontWeight.w800, fontSize: 14)),
+        const SizedBox(height: 4),
+        Text(subtitle, style: const TextStyle(color: muted, fontSize: 11, height: 1.35)),
+        const SizedBox(height: 8),
+        InkWell(onTap: onTap, child: Text(actionLabel,
+          style: const TextStyle(color: wine, fontWeight: FontWeight.w800, fontSize: 12))),
+      ])),
+    ]),
+  );
+}
+
+class _UpcomingAppointmentCard extends StatelessWidget {
+  final Map<String, dynamic> appointment;
+  final String Function(dynamic) dateLabel;
+  final VoidCallback onTap;
+  const _UpcomingAppointmentCard({
+    required this.appointment, required this.dateLabel, required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final business = appointment['businesses'] is Map
+        ? (appointment['businesses'] as Map)['name']?.toString() ?? 'Kuaför'
+        : 'Kuaför';
+    final service = appointment['services'] is Map
+        ? (appointment['services'] as Map)['name']?.toString() ?? 'Hizmet'
+        : 'Hizmet';
+    final employee = appointment['employees'] is Map
+        ? (appointment['employees'] as Map)['display_name']?.toString()
+        : null;
+    final pending = appointment['status'] == 'pending';
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white, borderRadius: BorderRadius.circular(19),
+        border: Border.all(color: blush),
+        boxShadow: [BoxShadow(color: wine.withOpacity(.04), blurRadius: 14, offset: const Offset(0, 5))],
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Icon(Icons.event_available_rounded, color: wine, size: 19),
+          const SizedBox(width: 7),
+          const Expanded(child: Text('YAKLAŞAN RANDEVUN',
+            style: TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1))),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+            decoration: BoxDecoration(color: pending ? const Color(0xFFFFF1D9) : blush, borderRadius: BorderRadius.circular(20)),
+            child: Text(pending ? 'Onay bekliyor' : 'Onaylandı',
+              style: TextStyle(color: pending ? const Color(0xFF96651B) : wine, fontSize: 10, fontWeight: FontWeight.w800)),
+          ),
+        ]),
+        const SizedBox(height: 13),
+        Text(business, style: const TextStyle(color: ink, fontSize: 17, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 4),
+        Text(service + (employee == null || employee.isEmpty ? '' : ' • $employee'),
+          style: const TextStyle(color: muted, fontSize: 12)),
+        const SizedBox(height: 12),
+        Row(children: [
+          const Icon(Icons.schedule_rounded, color: rose, size: 17),
+          const SizedBox(width: 7),
+          Expanded(child: Text(dateLabel(appointment['starts_at']),
+            style: const TextStyle(color: ink, fontWeight: FontWeight.w700, fontSize: 12))),
+          TextButton(onPressed: onTap, child: const Text('Randevularım')),
+        ]),
+      ]),
+    );
+  }
+}
+
 class QuickTiles extends StatelessWidget {
-  final VoidCallback onShareTap;
-  const QuickTiles({super.key, required this.onShareTap});
-  @override Widget build(BuildContext context)=>Row(children:[
-    _tile(context,Icons.calendar_month,'Randevu Al',()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const BusinessDirectoryPage()))),
-    _tile(context,Icons.diamond,'Keşfet',()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const DiscoverPage()))),
-    _tile(context,Icons.favorite,'Takip Edilen',()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const FollowingPage()))),
-    _tile(context,Icons.add_a_photo_outlined,'Paylaşım Yap',onShareTap),
-  ]);
-  Widget _tile(BuildContext context,IconData i,String s,VoidCallback action)=>Expanded(child:Material(color:Colors.white,borderRadius:BorderRadius.circular(16),child:InkWell(onTap:action,borderRadius:BorderRadius.circular(16),child:Container(margin:const EdgeInsets.only(right:8),padding:const EdgeInsets.symmetric(vertical:17,horizontal:5),decoration:BoxDecoration(borderRadius:BorderRadius.circular(16),border:Border.all(color:blush)),child:Column(children:[Icon(i,color:wine),const SizedBox(height:7),Text(s,textAlign:TextAlign.center,style:const TextStyle(fontSize:10,fontWeight:FontWeight.bold,color:ink))])))));
+  final VoidCallback onShareTap, onAppointmentsTap, onDiscoverTap, onFollowingTap, onDirectoryTap;
+  const QuickTiles({
+    super.key, required this.onShareTap, required this.onAppointmentsTap,
+    required this.onDiscoverTap, required this.onFollowingTap, required this.onDirectoryTap,
+  });
+
+  @override
+  Widget build(BuildContext context) => GridView.count(
+    crossAxisCount: 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+    crossAxisSpacing: 10, mainAxisSpacing: 10, childAspectRatio: 2.65,
+    children: [
+      _tile(Icons.calendar_month_rounded, 'Randevularım', onAppointmentsTap),
+      _tile(Icons.storefront_rounded, 'Salon bul', onDirectoryTap),
+      _tile(Icons.diamond_rounded, 'Keşfet', onDiscoverTap),
+      _tile(Icons.favorite_rounded, 'Takip Edilen', onFollowingTap),
+      _tile(Icons.add_a_photo_outlined, 'Paylaşım yap', onShareTap),
+    ],
+  );
+
+  Widget _tile(IconData icon, String label, VoidCallback action) =>
+      Material(
+        color: Colors.white, borderRadius: BorderRadius.circular(15),
+        child: InkWell(
+          onTap: action, borderRadius: BorderRadius.circular(15),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(15), border: Border.all(color: blush)),
+            child: Row(children: [
+              Icon(icon, color: wine, size: 19),
+              const SizedBox(width: 9),
+              Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: ink))),
+              const Icon(Icons.chevron_right_rounded, color: muted, size: 17),
+            ]),
+          ),
+        ),
+      );
 }
 
 class PublicUserProfilePage extends StatefulWidget {
