@@ -14,7 +14,9 @@ void main() {
   testWidgets('login entry can switch to registration form', (tester) async {
     await tester.pumpWidget(const KuaforumApp(autoResume: false));
 
-    await tester.tap(find.text('Hesabın yok mu? Kayıt ol'));
+    final registerEntry = find.text('Hesabın yok mu? Kayıt ol');
+    await tester.ensureVisible(registerEntry);
+    await tester.tap(registerEntry);
     await tester.pumpAndSettle();
 
     expect(find.text('Hesabını oluştur'), findsOneWidget);
