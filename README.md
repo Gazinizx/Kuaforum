@@ -30,3 +30,9 @@ flutter analyze
 flutter test
 flutter build apk --release
 ```
+
+## Android izinleri ve Google Play paketi
+
+- Uygulamanın kullandığı izinler ve gerekçeleri için [`IZINLER.md`](IZINLER.md) dosyasına bakın.
+- Android release iş akışı hem APK (cihaz testi) hem AAB (Google Play yüklemesi) üretir.
+- GitHub Actions çalıştırma sayfasındaki `kuaforum-android-release` artifact'inden iki paket de indirilebilir.
