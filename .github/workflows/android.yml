@@ -41,7 +41,16 @@ jobs:
           from pathlib import Path
           p = Path("android/app/build.gradle.kts")
           s = p.read_text()
-          imports = "import java.util.Properties\\nimport java.io.FileInputStream\\n\\nval keystoreProperties = Properties()\\nval keystorePropertiesFile = rootProject.file(\"key.properties\")\\nif (keystorePropertiesFile.exists()) {\\n    keystoreProperties.load(FileInputStream(keystorePropertiesFile))\\n}\\n\\n"
+          imports = """import java.util.Properties
+          import java.io.FileInputStream
+
+          val keystoreProperties = Properties()
+          val keystorePropertiesFile = rootProject.file("key.properties")
+          if (keystorePropertiesFile.exists()) {
+              keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+          }
+
+          """
           if "val keystoreProperties = Properties()" not in s:
               s = imports + s
           signing = """    signingConfigs {
