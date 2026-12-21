@@ -20,7 +20,7 @@ Kadın kuaförleri için premium salon keşif, randevu ve sosyal paylaşım uygu
 
 ## Android test derlemesi
 
-GitHub Actions, her `main` güncellemesinde Android platform dosyalarını oluşturur; bağımlılıkları indirir, analiz ve testleri çalıştırır ve başarılı olursa release APK ile AAB paketlerini `kuaforum-android-release` adlı artifact olarak yükler.
+GitHub Actions, her `main` güncellemesinde Android platform dosyalarını oluşturur; bağımlılıkları indirir, analiz ve testleri çalıştırır ve başarılı olursa release APK ile AAB paketlerini `kuaforum-android-release` adlı artifact olarak yükler. Release imzalama için depo Actions secrets alanında `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` ve `ANDROID_KEY_PASSWORD` tanımlı olmalıdır.
 
 Yerel derleme komutları:
 
