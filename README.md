@@ -20,7 +20,7 @@ Kadın kuaförleri için premium salon keşif, randevu ve sosyal paylaşım uygu
 
 ## Android test derlemesi
 
-GitHub Actions, her `main` güncellemesinde Android platform dosyalarını oluşturur; bağımlılıkları indirir, analiz ve testleri çalıştırır ve başarılı olursa release APK çıktısını `kuaforum-release-apk` adlı artifact olarak yükler.
+GitHub Actions, her `main` güncellemesinde Android platform dosyalarını oluşturur; bağımlılıkları indirir, analiz ve testleri çalıştırır ve başarılı olursa release APK ile AAB paketlerini `kuaforum-android-release` adlı artifact olarak yükler.
 
 Yerel derleme komutları:
 
@@ -29,6 +29,7 @@ flutter pub get
 flutter analyze
 flutter test
 flutter build apk --release
+flutter build appbundle --release
 ```
 
 ## Android izinleri ve Google Play paketi
