@@ -24,6 +24,25 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('Hizmet için belirli uzmanların seçilmesi', (tester) async {
+    await open(
+        tester,
+        const SalonServiceEditor(
+            service: {'name': 'Kesim', 'price': 150, 'minutes': 30},
+            team: {'a': 'Ayşe', 'b': 'Buse'}));
+    await tester.ensureVisible(find.text('Tüm uzmanlar'));
+    await tester.tap(find.text('Tüm uzmanlar'));
+    await tester.pumpAndSettle();
+    await save(tester);
+    expect(result, isNull);
+    await tester.ensureVisible(find.text('Buse'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Buse'));
+    await tester.pumpAndSettle();
+    await save(tester);
+    expect(result!['staff_ids'], ['b']);
+  });
+
   testWidgets(
       'service requires fields, accepts Turkish decimal comma and trims name',
       (tester) async {

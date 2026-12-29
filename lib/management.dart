@@ -184,10 +184,11 @@ class _SalonManagementState extends State<SalonManagement> {
           }));
   }
 
-  Future<void> editService(String id, [_Row? old]) async {
+  Future<void> editService(String id, Map<String, String> team,
+      [_Row? old]) async {
     final data = await showDialog<_Row>(
       context: context,
-      builder: (_) => SalonServiceEditor(service: old),
+      builder: (_) => SalonServiceEditor(service: old, team: team),
     );
     if (data == null) return;
     if (old == null) {
@@ -372,7 +373,7 @@ class _SalonManagementState extends State<SalonManagement> {
                           children: [
                             if (!widget.employee)
                               TextButton.icon(
-                                onPressed: () => editService(id),
+                                onPressed: () => editService(id, data.team),
                                 icon: const Icon(Icons.add),
                                 label: const Text('Hizmet ekle'),
                               ),
@@ -389,7 +390,7 @@ class _SalonManagementState extends State<SalonManagement> {
                                     : const Icon(Icons.edit_outlined),
                                 onTap: widget.employee
                                     ? null
-                                    : () => editService(id, service),
+                                    : () => editService(id, data.team, service),
                               ),
                           ],
                         ),
@@ -487,7 +488,8 @@ class _SalonManagementState extends State<SalonManagement> {
 }
 
 class SalonServiceEditor extends StatefulWidget {
-  const SalonServiceEditor({super.key, this.service});
+  const SalonServiceEditor({super.key, this.service, this.team = const {}});
+  final Map<String, String> team;
   final _Row? service;
   @override
   State<SalonServiceEditor> createState() => _SalonServiceEditorState();
@@ -495,6 +497,9 @@ class SalonServiceEditor extends StatefulWidget {
 
 class _SalonServiceEditorState extends State<SalonServiceEditor> {
   final form = GlobalKey<FormState>();
+  late bool everyone = widget.service?['staff_ids'] == null;
+  late final chosen = Set<String>.from(widget.service?['staff_ids'] ?? [])
+      .intersection(widget.team.keys.toSet());
   late bool active = widget.service?['active'] ?? true;
   final result = <String, dynamic>{};
   @override
@@ -547,17 +552,47 @@ class _SalonServiceEditorState extends State<SalonServiceEditor> {
                 value: active,
                 onChanged: (v) => setState(() => active = v),
               ),
+              if (widget.team.isNotEmpty) ...[
+                SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Tüm uzmanlar'),
+                    value: everyone,
+                    onChanged: (v) => setState(() => everyone = v)),
+                if (!everyone) ...[
+                  const Text('Bu hizmeti veren uzmanları seçin.'),
+                  Wrap(spacing: 6, children: [
+                    for (final staff in widget.team.entries)
+                      FilterChip(
+                          label: Text(staff.value),
+                          selected: chosen.contains(staff.key),
+                          onSelected: (v) => setState(() {
+                                if (v) {
+                                  chosen.add(staff.key);
+                                } else {
+                                  chosen.remove(staff.key);
+                                }
+                              }))
+                  ])
+                ]
+              ],
             ],
           ),
         ),
         actions: [
           _cancel(context),
           FilledButton(
-            onPressed: () {
-              if (!form.currentState!.validate()) return;
-              form.currentState!.save();
-              Navigator.pop(context, {...result, 'active': active});
-            },
+            onPressed: !everyone && chosen.isEmpty
+                ? null
+                : () {
+                    if (!form.currentState!.validate()) return;
+                    form.currentState!.save();
+                    Navigator.pop(context, {
+                      ...result,
+                      'active': active,
+                      if (widget.team.isNotEmpty)
+                        'staff_ids': everyone ? null : chosen.toList()
+                    });
+                  },
             child: const Text('Kaydet'),
           ),
         ],

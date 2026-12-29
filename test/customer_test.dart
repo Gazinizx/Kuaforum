@@ -20,6 +20,7 @@ const _salon = <String, dynamic>{
     },
     {
       'id': 'color',
+      'staff_ids': ['other'],
       'name': 'Boya',
       'price': 1200,
       'minutes': 75,
@@ -116,6 +117,19 @@ class _TestRepository extends SalonRepository {
 }
 
 void main() {
+  testWidgets('Hizmeti vermeyen uzmana saat sunulmaz', (tester) async {
+    final repo = _TestRepository();
+    await tester.pumpWidget(MaterialApp(
+        home: SalonDetail(
+            businessId: 'business', staffId: 'staff', repository: repo)));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Boya'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Boya'));
+    await tester.pumpAndSettle();
+    expect(repo.slotCalls, 0);
+    expect(find.text('Bu hizmet için şu an uygun uzman yok.'), findsOneWidget);
+  });
   testWidgets('Portfolyo hatasından sonra yeniden deneme ve uzman filtresi',
       (tester) async {
     final repo = _TestRepository()..fail = true;

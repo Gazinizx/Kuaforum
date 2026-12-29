@@ -21,6 +21,9 @@ begin
   insert into public.salon_hours values(bid,extract(isodow from tomorrow),600,720)
     on conflict(business_id,weekday) do update set closes=excluded.closes;
   assert jsonb_array_length(public.salon_staff(bid))=2;
+  update public.salon_services set staff_ids=array[auth.uid()] where id=sid;
+  assert public.salon_slots(bid,sid,worker,tomorrow)='[]'::jsonb;
+  update public.salon_services set staff_ids=array[worker] where id=sid;
   assert jsonb_array_length(public.salon_slots(bid,sid,worker,tomorrow))=7;
   perform set_config('request.jwt.claim.sub',md5('worker'),true);
   insert into public.salon_leave(business_id,staff_id,starts_at,ends_at)

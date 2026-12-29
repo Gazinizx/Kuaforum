@@ -24,7 +24,7 @@ const _months = [
   'Ara',
 ];
 const _columns = 'id,name,address,logo_url,is_temporarily_closed,'
-    'salon_services(id,name,price,minutes,active)';
+    'salon_services(id,name,price,minutes,active,staff_ids)';
 
 String _price(num amount) =>
     '₺${amount.toStringAsFixed(amount % 1 == 0 ? 0 : 2).replaceAll('.', ',')}';
@@ -447,6 +447,11 @@ class _SalonDetailState extends State<SalonDetail> {
     });
   }
 
+  bool _eligible(_Row person) {
+    final ids = _service?['staff_ids'] as List?;
+    return ids == null || ids.contains(person['id']);
+  }
+
   void _update(
     List<_Row> staff, {
     _Row? service,
@@ -457,7 +462,9 @@ class _SalonDetailState extends State<SalonDetail> {
       _service = service ?? _service;
       _staffId = staffId ?? _staffId;
       _day = day ?? _day;
-      _slots = _service == null || !staff.any((row) => row['id'] == _staffId)
+      if (!staff.where(_eligible).any((row) => row['id'] == _staffId))
+        _staffId = null;
+      _slots = _service == null || _staffId == null
           ? null
           : widget.repository.slots(
               widget.businessId,
@@ -555,7 +562,7 @@ class _SalonDetailState extends State<SalonDetail> {
         child: ListView.separated(
           key: ValueKey(_isoDay(_today)),
           scrollDirection: Axis.horizontal,
-          itemCount: 90,
+          itemCount: 91,
           separatorBuilder: (_, __) => const SizedBox(width: 8),
           itemBuilder: (_, index) {
             final date = _today.add(Duration(days: index));
@@ -643,7 +650,7 @@ class _SalonDetailState extends State<SalonDetail> {
       Wrap(
         spacing: 6,
         children: [
-          for (final person in info.staff)
+          for (final person in info.staff.where(_eligible))
             ChoiceChip(
               label: Text(person['name']),
               selected: person['id'] == _staffId,
@@ -651,6 +658,8 @@ class _SalonDetailState extends State<SalonDetail> {
             ),
         ],
       ),
+      if (info.staff.where(_eligible).isEmpty)
+        const Text('Bu hizmet için şu an uygun uzman yok.'),
       if (widget.staffId != null &&
           !info.staff.any((p) => p['id'] == widget.staffId))
         const Text('Paylaşımı yapan uzman bu salonda randevu almıyor.'),

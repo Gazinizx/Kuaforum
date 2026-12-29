@@ -10,6 +10,7 @@ create table public.salon_services (
   name text not null check (length(btrim(name)) between 1 and 100),
   price numeric(10,2) not null check (price between 0 and 99999999.99),
   minutes int not null check (minutes between 1 and 1440),
+  staff_ids uuid[] check (cardinality(staff_ids)>0),
   active boolean not null default true
 );
 create index salon_service_list on public.salon_services(business_id,active);
@@ -72,7 +73,7 @@ alter table public.salon_notifications enable row level security;
 alter table private.salon_bookings enable row level security;
 revoke all on public.salon_services, public.salon_hours, public.salon_leave,
   public.salon_notifications, private.salon_bookings from public,anon,authenticated;
-grant select,insert,update(name,price,minutes,active) on public.salon_services to authenticated;
+grant select,insert,update(name,price,minutes,active,staff_ids) on public.salon_services to authenticated;
 grant select,insert,update,delete on public.salon_hours to authenticated;
 grant select,insert,delete on public.salon_leave to authenticated;
 grant select,update(is_read) on public.salon_notifications to authenticated;
@@ -153,6 +154,7 @@ returns table(slot timestamptz) language sql stable security definer set search_
     interval '15 minutes') as v(t)
   where b.id=bid and b.status='active' and not coalesce(b.is_temporarily_closed,false)
     and s.id=sid and s.active and t>now()
+    and (s.staff_ids is null or staff=any(s.staff_ids))
     and day_local between (now() at time zone 'Europe/Istanbul')::date
                       and (now() at time zone 'Europe/Istanbul')::date + 90
     and exists(select from private.salon_team(bid) where id=staff)
