@@ -102,11 +102,27 @@ class KuaforumFeedRepository {
   }
 
   Future<List<KuaforumFeedPost>> fetchDiscoverFeed({int limit = 40}) async {
-    final rows = await _client
+    final hidden = await _client.from('salon_discover_hidden').select('business_id');
+    var query = _client.from('feed_posts').select(_postSelection);
+    if (hidden.isNotEmpty) {
+      final ids = hidden.map((row) => row['business_id']).join(',');
+      query = query.not('business_id', 'in', '($ids)');
+    }
+    final rows = await query.order('created_at', ascending: false).limit(limit);
+    return _mapRows(rows);
+  }
+
+  Future<List<KuaforumFeedPost>> fetchSalonFeed(
+    String businessId, {
+    String? staffId,
+    int limit = 12,
+  }) async {
+    var query = _client
         .from('feed_posts')
         .select(_postSelection)
-        .order('created_at', ascending: false)
-        .limit(limit);
+        .eq('business_id', businessId);
+    if (staffId != null) query = query.eq('author_user_id', staffId);
+    final rows = await query.order('created_at', ascending: false).limit(limit);
     return _mapRows(rows);
   }
 

@@ -1,4 +1,9 @@
 import 'dart:io';
+import 'admin_directory.dart';
+import 'customer.dart';
+import 'management.dart';
+import 'agenda.dart';
+import 'salon_account.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -291,20 +296,6 @@ class _LoginEntryPageState extends State<LoginEntryPage> {
 
 enum AppRole { customer, employee, owner, admin }
 
-class DemoPost {
-  final String author, caption, audience;
-  final String? mediaPath;
-  final bool businessPost;
-  int likes;
-  bool liked;
-  DemoPost({required this.author, required this.caption, required this.audience, this.businessPost=false, this.likes=0, this.liked=false, this.mediaPath});
-}
-final ValueNotifier<List<DemoPost>> demoPosts = ValueNotifier([
-  DemoPost(author:'Zeynep Kaya',caption:'Işıltılı dalgalar ✨',audience:'Çalışan',likes:12500),
-  DemoPost(author:'Merve Demir',caption:'Yeni sezon renk geçişi ♡',audience:'Çalışan',likes:8700),
-  DemoPost(author:'Luxe Beauty Salon',caption:'Salonumuzdan günün dönüşümü ✨',audience:'İşletme',businessPost:true,likes:6200),
-]);
-
 class RolePicker extends StatelessWidget {
   const RolePicker({super.key});
   @override
@@ -419,38 +410,105 @@ class RoleShell extends StatefulWidget {
 }
 class _RoleShellState extends State<RoleShell> {
   int index = 0;
-  late final List<String> labels;
-  late final List<IconData> icons;
-  late final List<Widget> pages;
-  String get heading => switch(widget.role) { AppRole.customer => 'Kuaförüm ♡', AppRole.employee => 'Çalışan Paneli', AppRole.owner => 'İşletme Paneli', AppRole.admin => 'Yönetim Merkezi' };
-  @override void initState() {
-    super.initState();
-    switch(widget.role) {
-      case AppRole.customer:
-        labels = ['Ana Sayfa','Keşfet','Takip','Mesajlar','Profil']; icons = [Icons.home_rounded,Icons.diamond_rounded,Icons.favorite_border,Icons.chat_bubble_outline,Icons.person_outline];
-        pages = [const CustomerHome(),const DiscoverPage(),const FollowingPage(),const MessagesPage(),const ProfilePage()];
-        break;
-      case AppRole.employee:
-        labels = ['Ana Sayfa','Randevular','Paylaşım','Mesajlar','Profil']; icons = [Icons.home_rounded,Icons.calendar_month,Icons.add_circle,Icons.chat_bubble_outline,Icons.person_outline];
-        pages = [const EmployeeHome(),const AppointmentsPage(title:'Randevularım'),const SharePage(),const MessagesPage(),const ProfilePage()];
-        break;
-      case AppRole.owner:
-        labels = ['Ana Sayfa','Keşfet','Takip','Paylaş','Mesajlar','Profil']; icons = [Icons.home_rounded,Icons.diamond_rounded,Icons.favorite_border,Icons.add_circle,Icons.chat_bubble_outline,Icons.person_outline];
-        pages = [const OwnerHome(),const DiscoverPage(),const FollowingPage(),const SharePage(publisherName:'Luxe Beauty Salon',businessPost:true),const MessagesPage(),const OwnerProfilePage()];
-        break;
-      case AppRole.admin:
-        labels = ['Genel Bakış','İşletmeler','Kullanıcılar','Keşfet Yönetimi']; icons = [Icons.dashboard,Icons.store,Icons.people_alt,Icons.explore];
-        pages = [const AdminHome(),const AdminBusinesses(),const AdminUsers(),const DiscoverControl()];
-        break;
-    }
-  }
-  @override Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(heading, style: const TextStyle(fontWeight: FontWeight.w800, color: wine)), actions: [IconButton(onPressed: (){}, icon: const Icon(Icons.notifications_none_rounded)), const SizedBox(width: 5)]),
-    body: IndexedStack(index:index, children:pages),
+  late final destinations = switch (widget.role) {
+    AppRole.customer => [
+      ('Salonlar', Icons.storefront, const SalonSearch()),
+      ('Keşfet', Icons.diamond_outlined, const DiscoverPage()),
+      ('Takip', Icons.favorite_outline, const FollowingPage()),
+      ('Mesajlar', Icons.chat_bubble_outline, const MessagesPage()),
+      (
+        'Profil',
+        Icons.person_outline,
+        SalonAccount(
+          joined: () {
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const RoleShell(role: AppRole.employee),
+              ),
+            );
+          },
+        ),
+      ),
+    ],
+    AppRole.employee => [
+      ('Takvim', Icons.calendar_month, const Agenda()),
+      ('İzinler', Icons.event_busy, const SalonManagement(employee: true)),
+      ('Paylaş', Icons.add_circle_outline, const SharePage()),
+      ('Mesajlar', Icons.chat_bubble_outline, const MessagesPage()),
+      ('Profil', Icons.person_outline, const SalonAccount(employee: true)),
+    ],
+    AppRole.owner => [
+      ('Takvim', Icons.calendar_month, const Agenda(owner: true)),
+      ('Salon', Icons.storefront, const SalonManagement()),
+      ('Paylaş', Icons.add_circle_outline, const SharePage(businessPost: true)),
+      ('Mesajlar', Icons.chat_bubble_outline, const MessagesPage()),
+      ('Profil', Icons.person_outline, const SalonAccount(owner: true)),
+    ],
+    AppRole.admin => [
+      ('Başvurular', Icons.fact_check_outlined, const AdminList(0)),
+      ('Keşfet', Icons.explore_outlined, const AdminList(1)),
+      ('Şikâyetler', Icons.flag_outlined, const AdminList(2)),
+      ('Kullanıcılar', Icons.group_outlined, const AdminDirectory()),
+    ],
+  };
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text(
+        'Kuaförüm ♡',
+        style: TextStyle(color: wine, fontWeight: FontWeight.w800),
+      ),
+      actions: [
+        if (widget.role == AppRole.customer)
+          IconButton(
+            tooltip: 'Randevularım',
+            onPressed: () => openSection(context, 'Takvim', const Agenda()),
+            icon: const Icon(Icons.calendar_month),
+          ),
+        if (widget.role == AppRole.owner) ...[
+          IconButton(
+            tooltip: 'Keşfet',
+            onPressed: () =>
+                openSection(context, 'Keşfet', const DiscoverPage()),
+            icon: const Icon(Icons.explore_outlined),
+          ),
+          IconButton(
+            tooltip: 'Takip',
+            onPressed: () =>
+                openSection(context, 'Takip', const FollowingPage()),
+            icon: const Icon(Icons.favorite_outline),
+          ),
+        ],
+        if (widget.role != AppRole.admin)
+          IconButton(
+            tooltip: 'Bildirimler',
+            onPressed: () =>
+                openSection(context, 'Bildirimler', const Notices()),
+            icon: const Icon(Icons.notifications_none_rounded),
+          ),
+      ],
+    ),
+    body: IndexedStack(
+      index: index,
+      children: [
+        for (final (i, d) in destinations.indexed)
+          if (i == index || d.$3 is SharePage)
+            d.$3
+          else
+            const SizedBox.shrink(),
+      ],
+    ),
     bottomNavigationBar: NavigationBar(
-      selectedIndex:index, onDestinationSelected:(v)=>setState(()=>index=v),
-      backgroundColor: Colors.white, indicatorColor: blush, height: 68,
-      destinations: List.generate(labels.length,(i)=>NavigationDestination(icon:Icon(icons[i]), selectedIcon:Icon(icons[i],color:wine), label:labels[i])),
+      selectedIndex: index,
+      onDestinationSelected: (v) => setState(() => index = v),
+      backgroundColor: Colors.white,
+      indicatorColor: blush,
+      height: 68,
+      destinations: [
+        for (final d in destinations)
+          NavigationDestination(icon: Icon(d.$2), label: d.$1),
+      ],
     ),
   );
 }
@@ -463,34 +521,6 @@ class SectionTitle extends StatelessWidget {
   final String title; final String? action; const SectionTitle(this.title,{super.key,this.action});
   @override Widget build(BuildContext context)=>Padding(padding:const EdgeInsets.only(top:22,bottom:12),child:Row(children:[Expanded(child:Text(title,style:const TextStyle(fontSize:17,fontWeight:FontWeight.w800,color:ink))),if(action!=null) Text(action!,style:const TextStyle(color:rose,fontWeight:FontWeight.bold,fontSize:12))]));
 }
-class HeroPanel extends StatelessWidget {
-  final String eyebrow,title,subtitle; final IconData icon; final String button;
-  const HeroPanel({super.key,required this.eyebrow,required this.title,required this.subtitle,required this.icon,this.button='Keşfet'});
-  @override Widget build(BuildContext context)=>Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(gradient:const LinearGradient(colors:[Color(0xFF6E2038),Color(0xFFC45B78)],begin:Alignment.topLeft,end:Alignment.bottomRight),borderRadius:BorderRadius.circular(24),boxShadow:[BoxShadow(color:wine.withOpacity(.18),blurRadius:18,offset:const Offset(0,8))]),child:Row(children:[Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(eyebrow.toUpperCase(),style:const TextStyle(color:Color(0xFFFFDDE5),fontSize:10,letterSpacing:1.5,fontWeight:FontWeight.bold)),const SizedBox(height:9),Text(title,style:const TextStyle(color:Colors.white,fontSize:23,fontWeight:FontWeight.w800,height:1.15)),const SizedBox(height:7),Text(subtitle,style:const TextStyle(color:Colors.white70,fontSize:12,height:1.4)),const SizedBox(height:14),Container(padding:const EdgeInsets.symmetric(horizontal:14,vertical:9),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(20)),child:Text(button,style:const TextStyle(color:wine,fontWeight:FontWeight.bold,fontSize:12)))])),const SizedBox(width:10),Container(width:82,height:100,decoration:BoxDecoration(color:Colors.white.withOpacity(.13),borderRadius:BorderRadius.circular(22)),child:Icon(icon,size:54,color:Colors.white))]));
-}
-class SearchBarBox extends StatelessWidget {
-  final String hint; const SearchBarBox({super.key,this.hint='Kuaför, çalışan veya şehir ara...'});
-  @override Widget build(BuildContext context)=>Container(padding:const EdgeInsets.symmetric(horizontal:15,vertical:14),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(16),border:Border.all(color:blush)),child:Row(children:[const Icon(Icons.search,color:muted),const SizedBox(width:9),Text(hint,style:const TextStyle(color:muted,fontSize:13))]));
-}
-class SalonCard extends StatelessWidget {
-  final String name,detail; final String rating; const SalonCard({super.key,required this.name,required this.detail,this.rating='4.9'});
-  @override Widget build(BuildContext context)=>Container(margin:const EdgeInsets.only(bottom:13),padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(20),border:Border.all(color:blush)),child:Row(children:[Container(width:88,height:88,decoration:BoxDecoration(borderRadius:BorderRadius.circular(15),gradient:const LinearGradient(colors:[Color(0xFFE8C1C9),Color(0xFFB66B7D)])),child:const Icon(Icons.spa_rounded,color:Colors.white,size:38)),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(name,style:const TextStyle(fontWeight:FontWeight.w800,color:ink,fontSize:15)),const SizedBox(height:5),Text(detail,style:const TextStyle(color:muted,fontSize:12)),const SizedBox(height:8),Row(children:[const Icon(Icons.star_rounded,color:Color(0xFFE5A93D),size:16),Text(' $rating  •  1.2 km',style:const TextStyle(fontSize:11,color:muted)),const Spacer(),const Icon(Icons.favorite_border,color:rose,size:19)])]))]));
-}
-class CustomerHome extends StatelessWidget {
-  const CustomerHome({super.key});
-  @override Widget build(BuildContext context)=>PageBody(children:[
-    const Text('Merhaba, Güzellik! ♡',style:TextStyle(fontSize:21,fontWeight:FontWeight.w800,color:ink)),const SizedBox(height:4),const Text('Bugün kendine biraz zaman ayır.',style:TextStyle(color:muted)),    const SizedBox(height:16),const HeroPanel(eyebrow:'Stilini keşfet',title:'Hayal ettiğin saç stili burada',subtitle:'İlham al, sana en yakın salonu bul ve kolayca randevu oluştur.',icon:Icons.auto_awesome,button:'Şimdi keşfet  →'),
-    const SizedBox(height:15),const SearchBarBox(),const SectionTitle('Yakınındaki Kuaförler',action:'Tümünü Gör →'),
-    const SalonCard(name:'Luxe Beauty Salon',detail:'Melikgazi • Saç, bakım ve renklendirme'),
-    const SalonCard(name:'Rose Hair Studio',detail:'Talas • Kesim ve profesyonel bakım'),
-    const SectionTitle('Senin için seçtiklerimiz'),const QuickTiles(),
-  ]);
-}
-class QuickTiles extends StatelessWidget {
-  const QuickTiles({super.key});
-  @override Widget build(BuildContext context)=>Row(children:[_tile(Icons.calendar_month,'Randevu Al'),_tile(Icons.diamond,'Keşfet'),_tile(Icons.favorite,'Takip Edilen')]);
-  Widget _tile(IconData i,String s)=>Expanded(child:Container(margin:const EdgeInsets.only(right:8),padding:const EdgeInsets.symmetric(vertical:17,horizontal:5),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(16),border:Border.all(color:blush)),child:Column(children:[Icon(i,color:wine),const SizedBox(height:7),Text(s,textAlign:TextAlign.center,style:const TextStyle(fontSize:10,fontWeight:FontWeight.bold,color:ink))])));
-}
 class DiscoverPage extends StatefulWidget {
   const DiscoverPage({super.key});
   @override
@@ -499,6 +529,8 @@ class DiscoverPage extends StatefulWidget {
 
 class _DiscoverPageState extends State<DiscoverPage> {
   final repository = KuaforumFeedRepository();
+  String query='';
+  bool matches(KuaforumFeedPost post)=>[post.businessName,post.authorName,post.caption].join(' ').toLowerCase().contains(query);
   late Future<List<KuaforumFeedPost>> feed;
 
   @override
@@ -509,8 +541,8 @@ class _DiscoverPageState extends State<DiscoverPage> {
 
   Future<void> refresh() async {
     final next = repository.fetchDiscoverFeed();
-    setState(() => feed = next);
-    await next;
+    setState(() { feed = next; });
+    try { await next; } catch (_) { /* FutureBuilder displays retry. */ }
   }
 
   @override
@@ -526,9 +558,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
           const SizedBox(height: 5),
           const Text('İşletmelerden ve çalışanlardan gerçek paylaşımlar.', style: TextStyle(color: muted)),
           const SizedBox(height: 16),
-          const SearchBarBox(hint: 'Saç modeli, salon veya çalışan ara...'),
-          const SizedBox(height: 12),
-          const Wrap(spacing: 8, children: [_Chip('Tümü', true), _Chip('Saç Kesimi'), _Chip('Boyama'), _Chip('Ombre'), _Chip('Topuz')]),
+          TextField(decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Akışta salon, çalışan veya işlem ara'),onChanged:(v)=>setState(()=>query=v.trim().toLowerCase())),
           const SectionTitle('Keşfet akışı'),
           if (snapshot.connectionState == ConnectionState.waiting)
             const Padding(padding: EdgeInsets.all(36), child: Center(child: CircularProgressIndicator(color: wine)))
@@ -547,7 +577,8 @@ class _DiscoverPageState extends State<DiscoverPage> {
               detail: 'İşletmeler ve çalışanlar paylaşım yaptıkça içerikler burada görünecek.',
             )
           else
-            ...snapshot.data!.map((post) => LiveFeedPostCard(post: post, repository: repository)),
+            if(!snapshot.data!.any(matches)) const Text('Akışta eşleşme bulunamadı.') else
+            ...snapshot.data!.where(matches).map((post) => LiveFeedPostCard(key:ValueKey(post.id),post: post, repository: repository)),
         ],
       ),
     ),
@@ -731,10 +762,12 @@ class _LiveFeedPostCardState extends State<LiveFeedPostCard> {
           PopupMenuButton<String>(
             icon: const Icon(Icons.more_horiz, color: muted),
             onSelected: (value) {
+              if (value == 'report') reportPost(context,widget.post.id);
               if (value == 'business') toggleBusinessFollow();
               if (value == 'author') toggleAuthorFollow();
             },
             itemBuilder: (_) => [
+              const PopupMenuItem(value:'report',child:Text('Gönderiyi bildir')),
               PopupMenuItem(value: 'business', child: Text(followingBusiness ? 'İşletmeyi takipten çık' : 'İşletmeyi takip et')),
               if (widget.post.isEmployeePost)
                 PopupMenuItem(value: 'author', child: Text(followingAuthor ? 'Çalışanı takipten çık' : 'Çalışanı takip et')),
@@ -799,6 +832,10 @@ class _LiveFeedPostCardState extends State<LiveFeedPostCard> {
           style: const TextStyle(color: muted, fontSize: 10),
         ),
       ]),
+      if (isCustomer && !widget.post.isOwnPost)
+        SizedBox(width:double.infinity,child:FilledButton.icon(
+          onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>SalonDetail(businessId:widget.post.businessId,staffId:widget.post.isEmployeePost?widget.post.authorUserId:null))),
+          icon:const Icon(Icons.calendar_month),label:const Text('Salonu incele ve randevu al'))),
       if (isCustomer && widget.post.isEmployeePost && !widget.post.isOwnPost) ...[
         const SizedBox(height: 10),
         SizedBox(
@@ -1006,7 +1043,7 @@ class _FeedCommentsSheetState extends State<FeedCommentsSheet> {
       await widget.repository.addComment(widget.postId, text);
       controller.clear();
       if (!mounted) return;
-      setState(() => comments = widget.repository.fetchComments(widget.postId));
+      setState(() { comments = widget.repository.fetchComments(widget.postId); });
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1154,26 +1191,6 @@ class _FeedCommentsSheetState extends State<FeedCommentsSheet> {
   );
 }
 
-class _Chip extends StatelessWidget {final String text;final bool active;const _Chip(this.text,[this.active=false]);@override Widget build(BuildContext context)=>Chip(label:Text(text,style:TextStyle(color:active?Colors.white:ink,fontSize:11)),backgroundColor:active?wine:Colors.white,side:BorderSide(color:blush));}
-class PostCard extends StatelessWidget {
-  final String name,caption,likes; final DemoPost? post;
-  const PostCard({super.key,required this.name,required this.caption,required this.likes,this.post});
-  @override Widget build(BuildContext context)=>Container(
-    margin:const EdgeInsets.only(bottom:16),padding:const EdgeInsets.all(12),
-    decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(22),border:Border.all(color:blush),boxShadow:[BoxShadow(color:wine.withOpacity(.05),blurRadius:16,offset:const Offset(0,5))]),
-    child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      Row(children:[CircleAvatar(backgroundColor:blush,child:Icon(post?.businessPost==true?Icons.storefront:Icons.person,color:wine)),const SizedBox(width:9),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(name,style:const TextStyle(fontWeight:FontWeight.bold,color:ink)),Text(post?.audience??'Kuaförüm topluluğu',style:const TextStyle(color:muted,fontSize:10))])),const Icon(Icons.more_horiz,color:muted)]),
-      const SizedBox(height:12),
-      Container(height:215,width:double.infinity,decoration:BoxDecoration(borderRadius:BorderRadius.circular(17),gradient:const LinearGradient(colors:[Color(0xFFE9C5CC),Color(0xFFB66A7D),Color(0xFF6E2038)],begin:Alignment.topLeft,end:Alignment.bottomRight)),child:Stack(children:[if(post?.mediaPath!=null) ClipRRect(borderRadius:BorderRadius.circular(17),child:Image.file(File(post!.mediaPath!),width:double.infinity,height:215,fit:BoxFit.cover)) else ...[Positioned(right:16,top:14,child:Icon(Icons.auto_awesome,color:Colors.white.withOpacity(.8),size:28)),const Center(child:Icon(Icons.photo_camera_back_rounded,size:58,color:Colors.white70))],Positioned(left:14,bottom:14,child:Container(padding:const EdgeInsets.symmetric(horizontal:12,vertical:7),decoration:BoxDecoration(color:Colors.black.withOpacity(.22),borderRadius:BorderRadius.circular(20)),child:const Text('KUAFÖRÜM  •  İLHAM VER',style:TextStyle(color:Colors.white,fontSize:9,letterSpacing:1.2,fontWeight:FontWeight.bold))))])),
-      const SizedBox(height:12),Text(caption,style:const TextStyle(fontWeight:FontWeight.w600,color:ink)),
-      const SizedBox(height:9),Row(children:[
-        InkWell(onTap:post==null?null:(){post!.liked=!post!.liked;post!.likes+=post!.liked?1:-1;demoPosts.value=[...demoPosts.value];},child:Row(children:[Icon(post?.liked==true?Icons.favorite:Icons.favorite_border,color:rose),const SizedBox(width:5),Text(post==null?likes:post!.likes.toString(),style:const TextStyle(color:muted))])),
-        const SizedBox(width:18),const Icon(Icons.mode_comment_outlined,color:muted),const SizedBox(width:5),const Text('Yorum yap',style:TextStyle(color:muted,fontSize:12)),const Spacer(),const Icon(Icons.bookmark_border,color:muted)
-      ])
-    ]),
-  );
-}
-
 class FollowingPage extends StatefulWidget {
   const FollowingPage({super.key});
   @override
@@ -1192,8 +1209,8 @@ class _FollowingPageState extends State<FollowingPage> {
 
   Future<void> refresh() async {
     final next = repository.fetchFollowingFeed();
-    setState(() => feed = next);
-    await next;
+    setState(() { feed = next; });
+    try { await next; } catch (_) { /* FutureBuilder displays retry. */ }
   }
 
   @override
@@ -1216,15 +1233,13 @@ class _FollowingPageState extends State<FollowingPage> {
           else if ((snapshot.data ?? []).isEmpty)
             const _FeedMessage(icon: Icons.people_outline, title: 'Henüz takip ettiğin hesap yok', detail: 'Keşfet bölümünden beğendiğin işletmeleri ve çalışanları takip edebilirsin.')
           else
-            ...snapshot.data!.map((post) => LiveFeedPostCard(post: post, repository: repository)),
+            ...snapshot.data!.map((post) => LiveFeedPostCard(key:ValueKey(post.id),post: post, repository: repository)),
         ],
       ),
     ),
   );
 }
 
-class AppointmentsPage extends StatelessWidget {final String title;const AppointmentsPage({super.key,required this.title});@override Widget build(BuildContext context)=>PageBody(children:[Text(title,style:const TextStyle(fontSize:23,fontWeight:FontWeight.w800,color:ink)),const SizedBox(height:12),const Wrap(spacing:8,children:[_Chip('Aktif Randevular',true),_Chip('Geçmiş')]),const SectionTitle('Yaklaşan'),const AppointmentTile(name:'Elif Demir',service:'Saç Boyama',time:'12 Kasım • 14:30',status:'Onaylandı'),const AppointmentTile(name:'Zeynep Kaya',service:'Saç Kesimi',time:'14 Kasım • 11:00',status:'Beklemede')]);}
-class AppointmentTile extends StatelessWidget {final String name,service,time,status;const AppointmentTile({super.key,required this.name,required this.service,required this.time,required this.status});@override Widget build(BuildContext context)=>Container(margin:const EdgeInsets.only(bottom:12),padding:const EdgeInsets.all(15),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(18),border:Border.all(color:blush)),child:Row(children:[const CircleAvatar(radius:24,backgroundColor:blush,child:Icon(Icons.person,color:wine)),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(name,style:const TextStyle(fontWeight:FontWeight.bold,color:ink)),Text(service,style:const TextStyle(color:muted,fontSize:12)),Text(time,style:const TextStyle(color:ink,fontSize:12))])),Container(padding:const EdgeInsets.symmetric(horizontal:9,vertical:6),decoration:BoxDecoration(color:const Color(0xFFE3F3E8),borderRadius:BorderRadius.circular(12)),child:Text(status,style:const TextStyle(color:Color(0xFF32734B),fontSize:10,fontWeight:FontWeight.bold))) ]));}
 class MessagesPage extends StatefulWidget {
   const MessagesPage({super.key});
   @override
@@ -1252,14 +1267,14 @@ class _MessagesPageState extends State<MessagesPage> {
 
   Future<void> refresh() async {
     final next = repository.fetchConversations();
-    setState(() => conversations = next);
-    await next;
+    setState(() { conversations = next; });
+    try { await next; } catch (_) { /* FutureBuilder displays retry. */ }
   }
 
   Future<void> searchBusinesses() async {
     final query = searchController.text.trim();
     if (query.isEmpty) return;
-    setState(() => businessResults = repository.searchBusinesses(query));
+    setState(() { businessResults = repository.searchBusinesses(query); });
   }
 
   Future<void> openBusinessChat(Map<String, dynamic> business) async {
@@ -1563,13 +1578,9 @@ class _ChatPageState extends State<ChatPage> {
     ]),
   );
 }
-class ProfilePage extends StatelessWidget {const ProfilePage({super.key});@override Widget build(BuildContext context)=>PageBody(children:[const Center(child:CircleAvatar(radius:48,backgroundColor:blush,child:Icon(Icons.person,size:55,color:wine))),const SizedBox(height:10),const Text('Gizem Yılmaz ♡',textAlign:TextAlign.center,style:TextStyle(fontSize:20,fontWeight:FontWeight.w800,color:ink)),const Text('@gizemyilmaz',textAlign:TextAlign.center,style:TextStyle(color:muted)),const SizedBox(height:18),const Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,children:[_Metric('28','Takipçi'),_Metric('12','Takip'),_Metric('45','Paylaşım')]),const SizedBox(height:20),...['Profilimi Düzenle','Randevularım','Favorilerim','Takip Ettiklerim','Ayarlar','Çıkış Yap'].map((s)=>Card(color:Colors.white,elevation:0,child:ListTile(leading:const Icon(Icons.circle_outlined,color:wine),title:Text(s,style:const TextStyle(color:ink,fontWeight:FontWeight.w600)),trailing:const Icon(Icons.chevron_right,color:muted))))]);}
-class _Metric extends StatelessWidget {final String value,label;const _Metric(this.value,this.label);@override Widget build(BuildContext context)=>Column(children:[Text(value,style:const TextStyle(fontSize:20,fontWeight:FontWeight.w800,color:wine)),Text(label,style:const TextStyle(fontSize:11,color:muted))]);}
-class EmployeeHome extends StatelessWidget {const EmployeeHome({super.key});@override Widget build(BuildContext context)=>PageBody(children:[const Text('Merhaba Ayşe 👋',style:TextStyle(fontSize:22,fontWeight:FontWeight.w800,color:ink)),const Text('Harika işler çıkarmaya devam et!',style:TextStyle(color:muted)),const SizedBox(height:16),const Row(children:[_StatCard('12','Bugün Randevu'),_StatCard('28','Toplam Randevu'),_StatCard('4.9','Puan')]),const SizedBox(height:16),const HeroPanel(eyebrow:'Portfolyonu büyüt',title:'Çalışmalarını paylaş',subtitle:'Yaptığın işleri paylaş, müşterilerine ilham ver ve kariyerini büyüt.',icon:Icons.camera_alt,button:'Paylaşım yap →'),const SectionTitle('Bugünkü Randevular',action:'Tümünü Gör'),const AppointmentTile(name:'Elif Demir',service:'Saç Kesimi',time:'09:30',status:'Devam Ediyor'),const AppointmentTile(name:'Merve Aksoy',service:'Keratin Bakım',time:'11:00',status:'Onaylandı')]);}
-class _StatCard extends StatelessWidget {final String v,l;const _StatCard(this.v,this.l);@override Widget build(BuildContext context)=>Expanded(child:Container(margin:const EdgeInsets.only(right:7),padding:const EdgeInsets.symmetric(vertical:15),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(15),border:Border.all(color:blush)),child:Column(children:[Text(v,style:const TextStyle(fontWeight:FontWeight.w800,fontSize:20,color:wine)),Text(l,textAlign:TextAlign.center,style:const TextStyle(fontSize:10,color:muted))])));}
 class SharePage extends StatefulWidget {
-  final String publisherName; final bool businessPost;
-  const SharePage({super.key,this.publisherName='Ayşe Demir',this.businessPost=false});
+  final bool businessPost;
+  const SharePage({super.key,this.businessPost=false});
   @override State<SharePage> createState()=>_SharePageState();
 }
 class _SharePageState extends State<SharePage> {
@@ -1625,70 +1636,4 @@ class _SharePageState extends State<SharePage> {
     ])),
     const SizedBox(height:14),const Row(children:[Icon(Icons.lightbulb_outline,color:rose,size:18),SizedBox(width:7),Expanded(child:Text('İpucu: Öncesi/sonrası fotoğrafları ve kullandığın işlemi ekleyerek daha çok kişiye ulaş.',style:TextStyle(color:muted,fontSize:11)))])
   ]);
-}
-
-class OwnerProfilePage extends StatelessWidget {
-  const OwnerProfilePage({super.key});
-  void open(BuildContext context,String section){
-    final page=switch(section){
-      'Randevu Yönetimi'=>const OwnerAppointments(),
-      'Çalışan Randevuları'=>const OwnerAppointments(),
-      'Müşterilerim'=>const CustomersPage(),
-      'Çalışanlar'=>const EmployeeManagementPage(),
-      'Hizmetler'=>const ServicesPage(),
-      _=>const SettingsPage(),    };
-    Navigator.push(context,MaterialPageRoute(builder:(_)=>Scaffold(appBar:AppBar(title:Text(section,style:const TextStyle(color:wine,fontWeight:FontWeight.bold))),body:page)));
-  }
-  @override Widget build(BuildContext context)=>PageBody(children:[
-    const Center(child:CircleAvatar(radius:48,backgroundColor:blush,child:Icon(Icons.storefront,size:48,color:wine))),
-    const SizedBox(height:10),const Text('Luxe Beauty Salon',textAlign:TextAlign.center,style:TextStyle(fontSize:21,fontWeight:FontWeight.w800,color:ink)),
-    const Text('İşletme hesabı • Kayseri',textAlign:TextAlign.center,style:TextStyle(color:muted)),
-    const SizedBox(height:18),const Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,children:[_Metric('2.4K','Takipçi'),_Metric('180','Takip'),_Metric('96','Paylaşım')]),
-    const SizedBox(height:18),const SectionTitle('İşletme Yönetimi'),
-    ...['Randevu Yönetimi','Çalışan Randevuları','Müşterilerim','Çalışanlar','Hizmetler','Çalışma Saatleri','İşletme Ayarları','Bildirimler'].map((s)=>Card(color:Colors.white,elevation:0,child:ListTile(leading:const Icon(Icons.circle_outlined,color:wine),title:Text(s,style:const TextStyle(color:ink,fontWeight:FontWeight.w600)),trailing:const Icon(Icons.chevron_right,color:muted),onTap:()=>open(context,s)))),
-  ]);
-}
-class EmployeeManagementPage extends StatelessWidget {
-  const EmployeeManagementPage({super.key});
-  @override Widget build(BuildContext context)=>PageBody(children:[const Text('Çalışanlar',style:TextStyle(fontSize:22,fontWeight:FontWeight.w800,color:ink)),const SizedBox(height:12),const _PrimaryButton('Çalışan Davet Et'),...['Ayşe Demir','Mehmet Yıldız','Zeynep Kaya'].map((n)=>ListTile(leading:const CircleAvatar(backgroundColor:blush,child:Icon(Icons.person,color:wine)),title:Text(n,style:const TextStyle(color:ink,fontWeight:FontWeight.bold)),subtitle:const Text('Aktif çalışan'),trailing:const Icon(Icons.more_vert,color:muted)))]);
-}
-class ServicesPage extends StatelessWidget {
-  const ServicesPage({super.key});
-  @override Widget build(BuildContext context)=>PageBody(children:[const Text('Hizmetler',style:TextStyle(fontSize:22,fontWeight:FontWeight.w800,color:ink)),const SizedBox(height:12),const _PrimaryButton('Yeni Hizmet Ekle'),...['Saç Kesimi  •  ₺800','Saç Boyama  •  ₺1.800','Ombre  •  ₺2.500','Keratin Bakım  •  ₺1.400'].map((s)=>Card(color:Colors.white,elevation:0,child:ListTile(leading:const Icon(Icons.content_cut,color:wine),title:Text(s,style:const TextStyle(color:ink,fontWeight:FontWeight.w600)),trailing:const Icon(Icons.edit_outlined,color:muted))))]);
-}
-
-class OwnerHome extends StatelessWidget {const OwnerHome({super.key});@override Widget build(BuildContext context)=>PageBody(children:[const Text('İşletme Yönetimi',style:TextStyle(fontSize:23,fontWeight:FontWeight.w800,color:ink)),const SizedBox(height:14),const HeroPanel(eyebrow:'Luxe Beauty Salon',title:'Güzelliğin profesyonel adresi',subtitle:'İşletmeni, ekibini ve müşteri deneyimini tek yerden yönet.',icon:Icons.storefront,button:'İşletme paneli'),const SizedBox(height:14),const Row(children:[_StatCard('12','Bugünkü Randevu'),_StatCard('1.248','Toplam Müşteri'),_StatCard('4.9','Puan')]),const SectionTitle('Son Randevular',action:'Tümünü Gör'),const AppointmentTile(name:'Ayşe Demir',service:'Saç Kesimi',time:'Bugün • 16:30',status:'Onaylandı'),const SectionTitle('Hızlı Yönetim'),const QuickTiles()]);}
-class OwnerAppointments extends StatelessWidget {const OwnerAppointments({super.key});@override Widget build(BuildContext context)=>PageBody(children:[const Text('Randevu Yönetimi',style:TextStyle(fontSize:23,fontWeight:FontWeight.w800,color:ink)),const SizedBox(height:12),const Wrap(spacing:8,children:[_Chip('Tümü',true),_Chip('Bekleyen'),_Chip('Onaylanan'),_Chip('Tamamlanan')]),const SectionTitle('Benim Randevularım'),const AppointmentTile(name:'Gizem Yılmaz',service:'Saç Kesimi',time:'Bugün • 14:00',status:'Onaylandı'),const SectionTitle('Çalışan Randevuları'),const AppointmentTile(name:'Zeynep Kaya • Elif Demir',service:'Saç Boyama',time:'Bugün • 15:30',status:'Beklemede'),const AppointmentTile(name:'Merve Aksoy • Ayşe Demir',service:'Keratin Bakım',time:'Yarın • 11:00',status:'Onaylandı')]);}
-class CustomersPage extends StatelessWidget {const CustomersPage({super.key});@override Widget build(BuildContext context)=>PageBody(children:[const Text('Müşterilerim',style:TextStyle(fontSize:23,fontWeight:FontWeight.w800,color:ink)),const SizedBox(height:12),const SearchBarBox(hint:'Müşteri ara...'),const SectionTitle('Müşteri Listesi'),...['Ayşe Demir','Elif Yılmaz','Merve Aksoy','Derya Şahin','Zeynep Kaya'].map((n)=>ListTile(leading:const CircleAvatar(backgroundColor:blush,child:Icon(Icons.person,color:wine)),title:Text(n,style:const TextStyle(fontWeight:FontWeight.bold,color:ink)),subtitle:const Text('+90 545 123 45 67'),trailing:const Icon(Icons.more_vert,color:muted)))]);}
-class SettingsPage extends StatelessWidget {const SettingsPage({super.key});@override Widget build(BuildContext context)=>PageBody(children:[const Text('Ayarlar',style:TextStyle(fontSize:23,fontWeight:FontWeight.w800,color:ink)),const SizedBox(height:12),...['İşletme Bilgileri','Çalışma Saatleri','Hizmetler','Çalışanlar','Çalışan Davet Et','Bildirim Ayarları','Güvenlik','Yardım ve Destek'].map((s)=>Card(color:Colors.white,elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16)),child:ListTile(leading:const Icon(Icons.settings_outlined,color:wine),title:Text(s,style:const TextStyle(fontWeight:FontWeight.w600,color:ink)),trailing:const Icon(Icons.chevron_right,color:muted))))]);}
-class AdminHome extends StatelessWidget {const AdminHome({super.key});@override Widget build(BuildContext context)=>PageBody(children:[const Text('Ana Yönetici',style:TextStyle(fontSize:23,fontWeight:FontWeight.w800,color:ink)),const SizedBox(height:14),const HeroPanel(eyebrow:'Platform kontrolü',title:'Kuaförüm ekosistemini yönet',subtitle:'İşletmeleri, kullanıcıları ve Keşfet erişimlerini kontrol et.',icon:Icons.admin_panel_settings,button:'Platformu yönet'),const SizedBox(height:14),const Row(children:[_StatCard('248','İşletme'),_StatCard('12.5K','Kullanıcı'),_StatCard('1.8K','Paylaşım')]),const SectionTitle('Yönetim araçları'),const Text('İşletme onayları, kullanıcı güvenliği ve Keşfet erişimleri. Ana yönetici hesabında randevu alma veya müşteri ekranları bulunmaz.',style:TextStyle(color:muted,height:1.5)),]);}
-class AdminBusinesses extends StatelessWidget {const AdminBusinesses({super.key});@override Widget build(BuildContext context)=>PageBody(children:[const Text('İşletme Yönetimi',style:TextStyle(fontSize:23,fontWeight:FontWeight.w800,color:ink)),const SizedBox(height:12),const SearchBarBox(hint:'İşletme ara...'),const SectionTitle('İşletmeler'),...['Luxe Beauty Salon','Rose Hair Studio','Tasarımhane Kuaför','Mira Güzellik'].map((n)=>ListTile(leading:const CircleAvatar(backgroundColor:blush,child:Icon(Icons.store,color:wine)),title:Text(n,style:const TextStyle(fontWeight:FontWeight.bold,color:ink)),subtitle:const Text('Aktif • Keşfet erişimi açık'),trailing:const Icon(Icons.more_vert,color:muted)))]);}
-class AdminUsers extends StatelessWidget {const AdminUsers({super.key});@override Widget build(BuildContext context)=>PageBody(children:[const Text('Kullanıcı Yönetimi',style:TextStyle(fontSize:23,fontWeight:FontWeight.w800,color:ink)),const SizedBox(height:12),const SearchBarBox(hint:'Kullanıcı ara...'),const SectionTitle('Son kayıtlar'),...['Gizem Yılmaz','Ayşe Demir','Zeynep Kaya','Merve Demir'].map((n)=>ListTile(leading:const CircleAvatar(backgroundColor:blush,child:Icon(Icons.person,color:wine)),title:Text(n,style:const TextStyle(fontWeight:FontWeight.bold,color:ink)),subtitle:const Text('Müşteri hesabı'),trailing:const Icon(Icons.more_vert,color:muted)))]);}
-class DiscoverControl extends StatefulWidget {const DiscoverControl({super.key});@override State<DiscoverControl> createState()=>_DiscoverControlState();}
-class _DiscoverControlState extends State<DiscoverControl> {
-  final Map<String,bool> enabled={'Luxe Beauty Salon':true,'Rose Hair Studio':true,'Tasarımhane Kuaför':false};
-  @override Widget build(BuildContext context)=>PageBody(children:[    const Text('Keşfet Görünürlüğü',style:TextStyle(fontSize:23,fontWeight:FontWeight.w800,color:ink)),const SizedBox(height:8),
-    const Text('İşletmelerin paylaşımlarının herkese açık Keşfet akışında görünmesini buradan yönet.',style:TextStyle(color:muted)),
-    const SectionTitle('Erişim yönetimi'),
-    ...enabled.keys.map((n)=>SwitchListTile(value:enabled[n]!,onChanged:(v)=>setState(()=>enabled[n]=v),activeThumbColor:wine,secondary:const Icon(Icons.store,color:wine),title:Text(n,style:const TextStyle(fontWeight:FontWeight.bold,color:ink)),subtitle:const Text('Keşfet görünürlüğü'))),
-  ]);
-}
-
-class _PrimaryButton extends StatelessWidget {
-  final String label;
-  const _PrimaryButton(this.label);
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    width: double.infinity,
-    child: FilledButton(
-      style: FilledButton.styleFrom(
-        backgroundColor: wine,
-        foregroundColor: Colors.white,
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      ),
-      onPressed: () {},
-      child: Text(label, style: const TextStyle(fontWeight: FontWeight.bold)),
-    ),
-  );
 }
