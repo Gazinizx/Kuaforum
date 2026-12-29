@@ -6,9 +6,11 @@ Kadın kuaförleri için premium salon keşif, randevu ve sosyal paylaşım uygu
 
 Bu dal mevcut e-posta ile giriş, kayıt, oturum ve rol belirleme kodunu korur. İstemci, aşağıdaki veritabanı güncellemelerini gerektirir. Yalnızca uygulamayı güncellemek yeterli değildir.
 
-- Müşteri salonları ada, adrese, hizmete ve bütçeye göre süzer. Favorilerine salon ekler. Keşfet paylaşımından ilgili salona ve varsa çalışana geçer. Salon ekranında son 12 çalışmayı inceleyebilir.
-- Müşteri hizmet, uzman, gün ve saat seçer. Randevulara üst çubuktaki takvimden ulaşır. Tarihi değiştirmek yeniden salon onayı gerektirir. Tamamlanan hizmete bir kez puan ve yorum verilebilir.
+- Müşteri salonları ada, adrese, hizmete ve bütçeye göre süzer. Şu anda açık olanları seçebilir, eşleşen hizmetlerin fiyatına göre sıralayabilir ve favorilerine salon ekleyebilir. Keşfet paylaşımından ilgili salona ve varsa çalışana geçer. Salon ekranında son 12 çalışmayı inceleyebilir.
+- Keşfet ve Takip ekranları gönderileri 12’şer yükler. Arama, fotoğraf ve video filtreleri yüklenmiş gönderilerde çalışır. Daha eski gönderiler için **Daha fazla göster** seçilir.
+- Müşteri hizmet, uzman, gün ve saat seçer. Randevulara üst çubuktaki takvimden ulaşır. Günlük veya haftalık görünümde tarih seçebilir. Tarihi değiştirmek yeniden salon onayı gerektirir. Tamamlanan hizmete bir kez puan ve yorum verilebilir.
 - İşletme sahibi profilinden başvuru yapar. Yönetici başvuruyu onayladığında işletme sahibi çalışma saatlerini ve hizmetleri tanımlar. İşletme sahibi de uzman olarak listelenir. Her hizmeti tüm ekip veya yalnızca seçilen uzmanlar için açabilir.
+- İşletme sahibi **Profil → Raporlar ve müşteriler** bölümünde tarih aralığına ve salona göre tamamlanan işlemleri, iptalleri, gelmeyen müşterileri ve uzmanların işlem sayılarını inceleyebilir. Müşteri adına göre randevu geçmişi aranabilir.
 - İşletme sahibinin ürettiği tek kullanımlık davet kodu 24 saat geçerlidir. Çalışan müşteri profilinden daveti kabul eder. Ekipten çıkarma açık randevuları ve kullanılmamış davetleri kontrol eder.
 - Takvim, izin ve müsaitlik saatleri Türkiye saatine göredir. İleriye dönük 90 gün, açılıştan itibaren 15 dakikalık adımlar ve hizmetin tam süresi esas alınır. Fiyat veya süre değişmişse müşteri yeniden seçim yapar.
 - Yeni talep ve durum değişiklikleri ilgili kişilerin uygulama içi bildirimlerine düşer. Cihaz bildirimi gönderilmez. İşletme özetindeki hizmet bedelleri ödeme kaydı sayılmaz.

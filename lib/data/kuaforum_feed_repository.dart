@@ -101,14 +101,14 @@ class KuaforumFeedRepository {
     return id;
   }
 
-  Future<List<KuaforumFeedPost>> fetchDiscoverFeed({int limit = 40}) async {
+  Future<List<KuaforumFeedPost>> fetchDiscoverFeed({int limit = 40,int offset=0}) async {
     final hidden = await _client.from('salon_discover_hidden').select('business_id');
     var query = _client.from('feed_posts').select(_postSelection);
     if (hidden.isNotEmpty) {
       final ids = hidden.map((row) => row['business_id']).join(',');
       query = query.not('business_id', 'in', '($ids)');
     }
-    final rows = await query.order('created_at', ascending: false).limit(limit);
+    final rows = await query.order('created_at', ascending: false).order('id', ascending:false).range(offset,offset+limit-1);
     return _mapRows(rows);
   }
 
@@ -126,7 +126,7 @@ class KuaforumFeedRepository {
     return _mapRows(rows);
   }
 
-  Future<List<KuaforumFeedPost>> fetchFollowingFeed({int limit = 40}) async {
+  Future<List<KuaforumFeedPost>> fetchFollowingFeed({int limit = 40,int offset=0}) async {
     final follows = await _client
         .from('feed_follows')
         .select('followed_user_id,followed_business_id')
@@ -154,8 +154,8 @@ class KuaforumFeedRepository {
         .from('feed_posts')
         .select(_postSelection)
         .or(filters.join(','))
-        .order('created_at', ascending: false)
-        .limit(limit);
+        .order('created_at', ascending: false).order('id',ascending:false)
+        .range(offset,offset+limit-1);
     return _mapRows(rows);
   }
 

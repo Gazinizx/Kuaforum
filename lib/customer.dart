@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -47,22 +49,53 @@ List<_Row> _services(_Row row) => (row['salon_services'] as List)
 String _normalize(String value) => value
     .replaceAll('İ', 'i')
     .toLowerCase()
+    .replaceAll(RegExp(r'[\u0300-\u036f]'), '')
     .replaceAll('ı', 'i')
     .replaceAll('ş', 's')
     .replaceAll('ç', 'c')
     .replaceAll('ö', 'o')
     .replaceAll('ü', 'u')
-    .replaceAll('ğ', 'g');
+    .replaceAll('ğ', 'g')
+    .replaceAll('â', 'a')
+    .replaceAll('î', 'i')
+    .replaceAll('û', 'u');
 
-bool matchesSalon(_Row salon, String term, {num? maxPrice}) {
-  final services = _services(salon)
-      .where((s) => maxPrice == null || (s['price'] as num) <= maxPrice);
-  if (maxPrice != null && services.isEmpty) return false;
-  final address = '${salon['name']} ${salon['address'] ?? ''}';
+bool salonOpenAt(_Row salon, DateTime instant) {
+  if (salon['is_temporarily_closed'] == true) return false;
+  final local = _istanbul(instant);
+  final minute = local.hour * 60 + local.minute;
+  return (salon['salon_hours'] as List? ?? []).any((h) =>
+      h['weekday'] == local.weekday &&
+      h['opens'] <= minute &&
+      minute < h['closes']);
+}
+
+// Reuse the matching services for both sorting and the displayed price.
+List<_Row>? _matchedServices(_Row salon, String term, num? maxPrice) {
+  final address = _normalize('${salon['name']} ${salon['address'] ?? ''}');
   final terms = _normalize(term.trim()).split(RegExp(r'\s+'));
-  bool matches(String text) => terms.every(_normalize(text).contains);
-  return matches(address) ||
-      services.any((s) => matches('$address ${s['name']}'));
+  final addressMatch = terms.every(address.contains);
+  final services = _services(salon)
+      .where((s) =>
+          (maxPrice == null || (s['price'] as num) <= maxPrice) &&
+          (addressMatch ||
+              terms.every(_normalize("$address ${s['name']}").contains)))
+      .toList();
+  return services.isNotEmpty || (addressMatch && maxPrice == null)
+      ? services
+      : null;
+}
+
+bool matchesSalon(_Row salon, String term, {num? maxPrice}) =>
+    _matchedServices(salon, term, maxPrice) != null;
+
+enum _Sort {
+  name('Salon adı'),
+  low('Fiyat artan'),
+  high('Fiyat azalan');
+
+  const _Sort(this.label);
+  final String label;
 }
 
 class SalonRepository {
@@ -77,7 +110,7 @@ class SalonRepository {
     while (true) {
       final page = await _db
           .from('businesses')
-          .select(_columns)
+          .select('$_columns,salon_hours(weekday,opens,closes)')
           .eq('status', 'active')
           .order('name')
           .order('id')
@@ -203,7 +236,40 @@ class _SalonSearchState extends State<SalonSearch> {
   late Future<List<_Row>> _data = _load();
   Set<String> _favorites = {};
   final _saving = <String>{};
-  String _query = '';
+  final _search = TextEditingController();
+  bool _openOnly = false;
+  _Sort _sort = _Sort.name;
+  Timer? _timer;
+
+  void _tick() {
+    final now = DateTime.now();
+    _timer = Timer(
+        Duration(milliseconds: 60000 - now.millisecondsSinceEpoch % 60000), () {
+      if (_openOnly) {
+        setState(() {});
+        _tick();
+      }
+    });
+  }
+
+  void _clear() {
+    _timer?.cancel();
+    _search.clear();
+    setState(() {
+      _onlyFavorites = false;
+      _openOnly = false;
+      _budget = null;
+      _sort = _Sort.name;
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _search.dispose();
+    super.dispose();
+  }
+
   late bool _onlyFavorites = widget.favoritesOnly;
   num? _budget;
 
@@ -244,9 +310,8 @@ class _SalonSearchState extends State<SalonSearch> {
     }
   }
 
-  Widget _card(_Row salon) {
+  Widget _card(_Row salon, List<_Row> services) {
     final id = salon['id'] as String;
-    final services = _services(salon);
     final closed = salon['is_temporarily_closed'] == true;
     final logo = salon['logo_url'] as String?;
     final liked = _favorites.contains(id);
@@ -320,13 +385,25 @@ class _SalonSearchState extends State<SalonSearch> {
             return const Center(child: CircularProgressIndicator());
           if (snapshot.hasError)
             return _retry('Salonlar yüklenemedi.', _refresh);
-          final rows = snapshot.requireData
-              .where(
-                (s) =>
-                    (!_onlyFavorites || _favorites.contains(s['id'])) &&
-                    matchesSalon(s, _query, maxPrice: _budget),
-              )
-              .toList();
+          final now = DateTime.now();
+          final rows = <({_Row salon, List<_Row> services})>[];
+          for (final salon in snapshot.requireData) {
+            if (_onlyFavorites && !_favorites.contains(salon['id'])) continue;
+            if (_openOnly && !salonOpenAt(salon, now)) continue;
+            final services = _matchedServices(salon, _search.text, _budget);
+            if (services != null) rows.add((salon: salon, services: services));
+          }
+          if (_sort != _Sort.name)
+            rows.sort((a, b) {
+              if (a.services.isEmpty != b.services.isEmpty)
+                return a.services.isEmpty ? 1 : -1;
+              if (a.services.isNotEmpty) {
+                final c = (a.services.first['price'] as num)
+                    .compareTo(b.services.first['price'] as num);
+                if (c != 0) return _sort == _Sort.low ? c : -c;
+              }
+              return (a.salon['name'] as String).compareTo(b.salon['name']);
+            });
           return RefreshIndicator(
             onRefresh: _refresh,
             child: ListView.builder(
@@ -335,7 +412,8 @@ class _SalonSearchState extends State<SalonSearch> {
               physics: const AlwaysScrollableScrollPhysics(),
               itemCount: rows.length + 1,
               itemBuilder: (context, index) {
-                if (index > 0) return _card(rows[index - 1]);
+                if (index > 0)
+                  return _card(rows[index - 1].salon, rows[index - 1].services);
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -346,8 +424,8 @@ class _SalonSearchState extends State<SalonSearch> {
                     ),
                     const SizedBox(height: 12),
                     TextFormField(
-                      initialValue: _query,
-                      onChanged: (v) => setState(() => _query = v),
+                      controller: _search,
+                      onChanged: (_) => setState(() {}),
                       textInputAction: TextInputAction.search,
                       decoration: InputDecoration(
                         hintText: 'Salon, semt veya hizmet ara',
@@ -369,6 +447,27 @@ class _SalonSearchState extends State<SalonSearch> {
                           selected: _onlyFavorites,
                           onSelected: (v) => setState(() => _onlyFavorites = v),
                         ),
+                        FilterChip(
+                            label: const Text('Şu an açık'),
+                            selected: _openOnly,
+                            onSelected: (v) {
+                              _timer?.cancel();
+                              if (v) _tick();
+                              setState(() => _openOnly = v);
+                            }),
+                        PopupMenuButton<_Sort>(
+                            initialValue: _sort,
+                            onSelected: (v) => setState(() => _sort = v),
+                            itemBuilder: (_) => [
+                                  for (final s in _Sort.values)
+                                    PopupMenuItem(
+                                        value: s, child: Text(s.label))
+                                ],
+                            child: Chip(
+                                avatar: const Icon(Icons.sort, size: 18),
+                                label: Text(_sort == _Sort.name
+                                    ? 'Sırala'
+                                    : _sort.label))),
                         PopupMenuButton<int>(
                           onSelected: (v) =>
                               setState(() => _budget = v == 0 ? null : v),
@@ -394,6 +493,15 @@ class _SalonSearchState extends State<SalonSearch> {
                         ),
                       ],
                     ),
+                    if (_search.text.isNotEmpty ||
+                        _openOnly ||
+                        _onlyFavorites ||
+                        _budget != null ||
+                        _sort != _Sort.name)
+                      TextButton.icon(
+                          onPressed: _clear,
+                          icon: const Icon(Icons.clear_all),
+                          label: const Text('Filtreleri temizle')),
                     _title(
                       rows.isEmpty
                           ? 'Eşleşen salon yok'
@@ -403,7 +511,7 @@ class _SalonSearchState extends State<SalonSearch> {
                       Text(
                         _onlyFavorites
                             ? 'Favoriler filtresini kaldırarak diğer salonları görebilirsin.'
-                            : 'Aramanı veya bütçeni değiştirerek tekrar dene.',
+                            : 'Aramanı veya filtrelerini değiştirerek tekrar dene.',
                       ),
                   ],
                 );

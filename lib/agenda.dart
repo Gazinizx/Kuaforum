@@ -7,10 +7,16 @@ SupabaseClient get db => Supabase.instance.client;
 String get uid => db.auth.currentUser!.id;
 List<RowData> rows(dynamic value) => List<RowData>.from(value as List);
 
+DateTime _turkeyTime(DateTime instant) =>
+    instant.toUtc().add(const Duration(hours: 3));
+
+String _dayLabel(DateTime d) =>
+    '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
+
 String displayDate(String timestamp) {
-  final t = DateTime.parse(timestamp).toUtc().add(const Duration(hours: 3));
+  final t = _turkeyTime(DateTime.parse(timestamp));
   String pad(int n) => n.toString().padLeft(2, '0');
-  return '${pad(t.day)}.${pad(t.month)}.${t.year} • ${pad(t.hour)}:${pad(t.minute)}';
+  return '${_dayLabel(t)} • ${pad(t.hour)}:${pad(t.minute)}';
 }
 
 const states = {
@@ -43,11 +49,11 @@ class DataList extends StatefulWidget {
 }
 
 class _DataListState extends State<DataList> {
-  late Future<List<RowData>> future = widget.load();
+  late Future<List<RowData>> future = Future.sync(widget.load);
   Future<void> refresh() async {
     if (!mounted) return;
     setState(() {
-      future = widget.load();
+      future = Future.sync(widget.load);
     });
     try {
       await future;
@@ -59,13 +65,22 @@ class _DataListState extends State<DataList> {
       future: future,
       builder: (context, s) {
         if (s.connectionState != ConnectionState.done)
-          return const Center(child: CircularProgressIndicator());
+          return const Center(
+              child: CircularProgressIndicator(
+                  semanticsLabel: 'Liste yükleniyor'));
         if (s.hasError)
           return Center(
-              child: TextButton.icon(
-                  onPressed: refresh,
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Yüklenemedi. Yeniden dene')));
+              child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    const Text('Liste yüklenemedi. Bağlantını kontrol et.',
+                        textAlign: TextAlign.center),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                        onPressed: refresh,
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Yeniden dene')),
+                  ])));
         return RefreshIndicator(
             onRefresh: refresh,
             child: ListView(
@@ -105,14 +120,108 @@ Future<void> perform(BuildContext context, Future<dynamic> Function() action,
   }
 }
 
+enum _Range {
+  all('Tüm tarihler'),
+  day('Gün'),
+  week('Hafta');
+
+  const _Range(this.label);
+  final String label;
+}
+
 class Agenda extends StatefulWidget {
   final bool owner;
-  const Agenda({super.key, this.owner = false});
+  final Future<List<RowData>> Function()? load;
+  final String? viewerId;
+  final DateTime Function()? clock;
+  const Agenda(
+      {super.key, this.owner = false, this.load, this.viewerId, this.clock});
   @override
   State<Agenda> createState() => _AgendaState();
 }
 
 class _AgendaState extends State<Agenda> {
+  final search = TextEditingController();
+  _Range range = _Range.all;
+  DateTime get now => widget.clock?.call() ?? DateTime.now();
+  String get viewer => widget.viewerId ?? uid;
+
+  // UTC midnights represent calendar dates, independent of device DST.
+  DateTime get today {
+    final local = _turkeyTime(now);
+    return DateTime.utc(local.year, local.month, local.day);
+  }
+
+  late DateTime anchor = today;
+  DateTime get first => range == _Range.week
+      ? anchor.subtract(Duration(days: anchor.weekday - DateTime.monday))
+      : anchor;
+  int get span => range == _Range.week ? 7 : 1;
+
+  @override
+  void dispose() {
+    search.dispose();
+    super.dispose();
+  }
+
+  Future<void> pickDate() async {
+    final day = await showDatePicker(
+        context: context,
+        initialDate: anchor,
+        currentDate: today,
+        firstDate: DateTime(anchor.year - 100),
+        lastDate: DateTime(anchor.year + 100, 12, 31),
+        helpText: 'Randevu tarihi • TSİ',
+        cancelText: 'Vazgeç',
+        confirmText: 'Seç');
+    if (day != null && mounted)
+      setState(() => anchor = DateTime.utc(day.year, day.month, day.day));
+  }
+
+  Widget calendar() {
+    final end = first.add(Duration(days: span - 1));
+    final label = range == _Range.week
+        ? '${_dayLabel(first)} – ${_dayLabel(end)}'
+        : _dayLabel(first);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Wrap(spacing: 6, children: [
+        for (final value in _Range.values)
+          ChoiceChip(
+              showCheckmark: false,
+              label: Text(value.label),
+              selected: range == value,
+              onSelected: (_) => setState(() => range = value)),
+      ]),
+      if (range != _Range.all) ...[
+        Row(children: [
+          IconButton(
+              tooltip: 'Önceki dönem',
+              icon: const Icon(Icons.chevron_left),
+              onPressed: () => setState(
+                  () => anchor = anchor.subtract(Duration(days: span)))),
+          Expanded(
+              child: TextButton(
+                  onPressed: pickDate,
+                  child: Text(label, textAlign: TextAlign.center))),
+          IconButton(
+              tooltip: 'Sonraki dönem',
+              icon: const Icon(Icons.chevron_right),
+              onPressed: () =>
+                  setState(() => anchor = anchor.add(Duration(days: span)))),
+        ]),
+        Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            children: [
+              const Text('Türkiye saati (TSİ)'),
+              TextButton(
+                  onPressed: () => setState(() => anchor = today),
+                  child: Text(range == _Range.week ? 'Bu hafta' : 'Bugün')),
+            ]),
+      ],
+    ]);
+  }
+
   Future<void> move(RowData a, Future<void> Function() refresh) async {
     final now = DateTime.now().toUtc().add(const Duration(hours: 3));
     final today = DateTime(now.year, now.month, now.day);
@@ -219,9 +328,17 @@ class _AgendaState extends State<Agenda> {
 
   @override
   Widget build(BuildContext context) => DataList(
-      load: () async => rows(await db.rpc('salon_appointments')),
+      load: widget.load ?? () async => rows(await db.rpc('salon_appointments')),
       content: (c, list, refresh) {
-        final visible = list.where((a) {
+        final start = first;
+        final end = start.add(Duration(days: span));
+        final period = range == _Range.all
+            ? list
+            : list.where((a) {
+                final time = _turkeyTime(DateTime.parse(a['starts_at']));
+                return !time.isBefore(start) && time.isBefore(end);
+              }).toList();
+        final visible = period.where((a) {
           final active = ['pending', 'confirmed'].contains(a['status']);
           return (filter == 'Tümü' || active == (filter == 'Aktif')) &&
               [
@@ -236,10 +353,11 @@ class _AgendaState extends State<Agenda> {
               DateTime.parse(a['starts_at'])
                   .compareTo(DateTime.parse(b['starts_at'])) *
               (filter == 'Aktif' ? 1 : -1));
-        final completed = list.where(
-            (a) => a['status'] == 'completed' && a['customer_id'] != uid);
+        final completed = period.where(
+            (a) => a['status'] == 'completed' && a['customer_id'] != viewer);
         return [
           Text('Randevular', style: Theme.of(c).textTheme.headlineSmall),
+          calendar(),
           if (widget.owner)
             Card(
                 child: Padding(
@@ -247,6 +365,7 @@ class _AgendaState extends State<Agenda> {
                     child: Text(
                         '${completed.length} tamamlanan işlem • ${completed.fold<num>(0, (n, a) => n + (a['price'] as num))} TL hizmet bedeli\n${completed.map((a) => a['customer_id']).toSet().length} farklı müşteri'))),
           TextField(
+              controller: search,
               onChanged: (v) => setState(() => query = v.trim().toLowerCase()),
               decoration: const InputDecoration(
                   prefixIcon: Icon(Icons.search),
@@ -266,8 +385,8 @@ class _AgendaState extends State<Agenda> {
         ];
       });
   Widget appointment(RowData a, Future<void> Function() refresh) {
-    final customer = a['customer_id'] == uid;
-    final started = !DateTime.parse(a['starts_at']).isAfter(DateTime.now());
+    final customer = a['customer_id'] == viewer;
+    final started = !DateTime.parse(a['starts_at']).isAfter(now);
     final actions = availableActions(a['status'], customer, started);
     const labels = {
       'confirmed': 'Kabul et',

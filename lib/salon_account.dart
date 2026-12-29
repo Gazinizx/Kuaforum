@@ -1,3 +1,4 @@
+import 'salon_reports.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'agenda.dart';
@@ -169,6 +170,12 @@ class SalonAccount extends StatelessWidget {
                 title: const Text('Çalışan davetini kabul et'),
                 onTap: () => join(c)),
           ],
+          if (owner && data.length > 1)
+            ListTile(
+                leading: const Icon(Icons.insights),
+                title: const Text('Raporlar ve müşteriler'),
+                onTap: () =>
+                    openSection(c, 'Salon raporları', const SalonReports())),
           if (owner && data.length == 1) ...[
             if (apps.isNotEmpty)
               Text(

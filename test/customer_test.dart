@@ -116,7 +116,76 @@ class _TestRepository extends SalonRepository {
   }
 }
 
+class _Shops extends _TestRepository {
+  @override
+  Future<List<Map<String, dynamic>>> salons() async => [
+        {..._salon, 'salon_hours': []},
+        {
+          ..._salon,
+          'id': 'second',
+          'name': 'Zümrüt',
+          'salon_hours': [
+            for (int i = 1; i <= 7; i++)
+              {'weekday': i, 'opens': 0, 'closes': 1440}
+          ],
+          'salon_services': [
+            {'name': 'Boya', 'price': 750, 'active': true}
+          ]
+        }
+      ];
+}
+
 void main() {
+  test(
+      'Türkiye saatinde açılış dahil, kapanış hariç ve geçici kapanış öncelikli',
+      () {
+    expect(salonOpenAt(_salon, DateTime.utc(2026, 3, 2, 6, 59)), isFalse);
+    expect(salonOpenAt(_salon, DateTime.utc(2026, 3, 2, 7)), isTrue);
+    expect(salonOpenAt(_salon, DateTime.utc(2026, 3, 2, 15)), isFalse);
+    expect(salonOpenAt(_salon, DateTime.utc(2026, 3, 3, 7)), isFalse);
+    expect(
+        salonOpenAt({..._salon, 'is_temporarily_closed': true},
+            DateTime.utc(2026, 3, 2, 7)),
+        isFalse);
+    expect(matchesSalon(_salon, 'İzmi̇r  IŞIL ÇESME'), isTrue);
+  });
+
+  testWidgets(
+      'Dar ekranda hizmete göre fiyat sırası, açık salonlar ve temizleme',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+        MaterialApp(home: Scaffold(body: SalonSearch(repository: _Shops()))));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Boya');
+    await tester.pumpAndSettle();
+    Future<void> tap(String text) async {
+      await tester.tap(find.text(text).last);
+      await tester.pumpAndSettle();
+    }
+
+    await tap('Sırala');
+    await tap('Fiyat artan');
+    double y(String text) => tester.getTopLeft(find.text(text)).dy;
+    expect(y('Zümrüt'), lessThan(y('Işıl')));
+    expect(find.textContaining('₺1200'), findsOneWidget);
+    expect(find.textContaining('₺450'), findsNothing);
+    await tap('Fiyat artan');
+    await tap('Fiyat azalan');
+    expect(y('Zümrüt'), greaterThan(y('Işıl')));
+    await tap('Şu an açık');
+    expect(find.text('Işıl'), findsNothing);
+    expect(find.text('Zümrüt'), findsOneWidget);
+    await tap('Filtreleri temizle');
+    expect(find.text('Işıl'), findsOneWidget);
+    expect(find.textContaining('₺450'), findsOneWidget);
+    expect(find.text('Boya'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Hizmeti vermeyen uzmana saat sunulmaz', (tester) async {
     final repo = _TestRepository();
     await tester.pumpWidget(MaterialApp(
