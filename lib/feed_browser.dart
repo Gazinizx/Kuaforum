@@ -114,10 +114,6 @@ class _FeedBrowserState extends State<FeedBrowser> {
                           decoration: InputDecoration(
                               hintText: 'Salon, uzman veya işlem',
                               prefixIcon: const Icon(Icons.search),
-                              filled: true,
-                              fillColor: Colors.white,
-                              border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(18)),
                               suffixIcon: search.text.isEmpty
                                   ? null
                                   : IconButton(
@@ -126,18 +122,9 @@ class _FeedBrowserState extends State<FeedBrowser> {
                                       onPressed: () =>
                                           setState(search.clear)))),
                       const SizedBox(height: 8),
-                      Wrap(spacing: 6, children: [
-                        for (final f in <bool?, String>{
-                          null: 'Tümü',
-                          false: 'Fotoğraf',
-                          true: 'Video'
-                        }.entries)
-                          ChoiceChip(
-                              label: Text(f.value),
-                              selected: videos == f.key,
-                              showCheckmark: false,
-                              onSelected: (_) => setState(() => videos = f.key))
-                      ]),
+                      _FeedTabs(
+                          value: videos,
+                          onChanged: (v) => setState(() => videos = v)),
                       const SizedBox(height: 12),
                     ]);
               if (i <= results.length) {
@@ -152,7 +139,11 @@ class _FeedBrowserState extends State<FeedBrowser> {
                       padding: EdgeInsets.all(20),
                       child: CircularProgressIndicator())
                 else if (failed) ...[
-                  const Text('Paylaşımlar yüklenemedi. Bağlantını kontrol et.'),
+                  const Padding(
+                      padding: EdgeInsets.only(bottom: 8),
+                      child: Text(
+                          'Paylaşımlar yüklenemedi. Bağlantını kontrol et.',
+                          textAlign: TextAlign.center)),
                   OutlinedButton.icon(
                       onPressed: () => fetch(refresh: retryRefresh),
                       icon: const Icon(Icons.refresh),
@@ -161,11 +152,13 @@ class _FeedBrowserState extends State<FeedBrowser> {
                   if (posts.isEmpty)
                     SalonEmpty(
                         widget.following
-                            ? 'Takip ettiğin salon ve uzmanların paylaşımları burada görünecek.'
+                            ? 'Takip akışın henüz boş.'
                             : 'Henüz paylaşım yok.',
-                        Icons.collections_outlined,
+                        widget.following
+                            ? Icons.favorite_outline_rounded
+                            : Icons.collections_outlined,
                         hint: widget.following
-                            ? 'Keşfet’ten yeni salonlar bulabilirsin.'
+                            ? 'Takip ettiğin salon ve uzmanların paylaşımlarını burada göreceksin.'
                             : 'Salonların hizmetlerini ve uygun saatlerini inceleyebilirsin.'),
                   if (posts.isEmpty)
                     FilledButton.icon(
@@ -203,4 +196,87 @@ class _FeedBrowserState extends State<FeedBrowser> {
               ]);
             }));
   }
+}
+
+class _FeedTabs extends StatelessWidget {
+  const _FeedTabs({required this.value, required this.onChanged});
+  final bool? value;
+  final ValueChanged<bool?> onChanged;
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final showIcons = box.maxWidth > 350 &&
+            MediaQuery.textScalerOf(context).scale(12) <= 13;
+        return DecoratedBox(
+            decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(18),
+                color: const Color(0xfff2e9e6)),
+            child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: Row(children: [
+                  for (final entry in <(bool?, String, IconData)>[
+                    (null, 'Tümü', Icons.grid_view_rounded),
+                    (false, 'Fotoğraf', Icons.photo_outlined),
+                    (true, 'Video', Icons.play_circle_outline_rounded)
+                  ])
+                    Expanded(
+                        flex: entry.$1 == false ? 5 : 4,
+                        child: Semantics(
+                            button: true,
+                            selected: value == entry.$1,
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 180),
+                              curve: Curves.easeOut,
+                              decoration: BoxDecoration(
+                                  color: value == entry.$1
+                                      ? Colors.white
+                                      : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(14),
+                                  boxShadow: value == entry.$1
+                                      ? const [
+                                          BoxShadow(
+                                              color: Color(0x10000000),
+                                              offset: Offset(0, 2),
+                                              blurRadius: 6)
+                                        ]
+                                      : null),
+                              child: Material(
+                                  color: Colors.transparent,
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(14),
+                                    onTap: () => onChanged(entry.$1),
+                                    child: Container(
+                                      constraints:
+                                          const BoxConstraints(minHeight: 44),
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 3, vertical: 8),
+                                      child: Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          children: [
+                                            if (showIcons) ...[
+                                              Icon(entry.$3,
+                                                  size: 16,
+                                                  color: entry.$1 == value
+                                                      ? salonWine
+                                                      : salonInk),
+                                              const SizedBox(width: 5)
+                                            ],
+                                            Flexible(
+                                                child: Text(entry.$2,
+                                                    textAlign: TextAlign.center,
+                                                    style: TextStyle(
+                                                        fontWeight: value ==
+                                                                entry.$1
+                                                            ? FontWeight.w800
+                                                            : FontWeight.w500,
+                                                        fontSize: 13,
+                                                        color: value == entry.$1
+                                                            ? salonWine
+                                                            : salonInk))),
+                                          ]),
+                                    ),
+                                  )),
+                            ))),
+                ])));
+      });
 }

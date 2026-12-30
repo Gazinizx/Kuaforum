@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show LicenseRegistry, LicenseEntryWithLineBreaks;
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'dart:io';
 import 'admin_directory.dart';
@@ -19,6 +21,11 @@ import 'data/kuaforum_messaging_repository.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  LicenseRegistry.addLicense(() async* {
+    for (final font in ['Manrope','Bodoni']) {
+      yield LicenseEntryWithLineBreaks([font], await rootBundle.loadString('assets/fonts/$font-OFL.txt'));
+    }
+  });
   await Supabase.initialize(
     url: 'https://zhvfudtdnvgsqywojjrz.supabase.co',
     publishableKey: 'sb_publishable_TQrHgIVWUTdaxB_-OrGzWA_pAK4cj57',
@@ -26,12 +33,12 @@ Future<void> main() async {
   runApp(const KuaforumApp());
 }
 
-const wine = Color(0xFF8E2947);
-const rose = Color(0xFFC65B79);
-const blush = Color(0xFFF7DDE3);
-const cream = Color(0xFFFFF8F6);
-const ink = Color(0xFF39252C);
-const muted = Color(0xFF927B82);
+const wine = salonWine;
+const rose = Color(0xffac4764);
+const blush = salonRose;
+const cream = Color(0xfffbf8f5);
+const ink = salonInk;
+const muted = Color(0xff736067);
 
 class KuaforumApp extends StatelessWidget {
   final bool autoResume;
@@ -43,13 +50,7 @@ class KuaforumApp extends StatelessWidget {
     supportedLocales: const [Locale("tr", "TR")],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
     title: 'Kuaförüm',
-    theme: ThemeData(
-      useMaterial3: true,
-      scaffoldBackgroundColor: cream,
-      colorScheme: ColorScheme.fromSeed(seedColor: wine, primary: wine, surface: cream),
-      fontFamily: 'Roboto',
-      appBarTheme: const AppBarTheme(backgroundColor: cream, foregroundColor: ink, elevation: 0, centerTitle: false),
-    ),
+    theme: salonTheme(),
     home: LoginEntryPage(autoResume: autoResume),
   );
 }
@@ -183,14 +184,17 @@ class _LoginEntryPageState extends State<LoginEntryPage> {
               children: [
                 const SizedBox(height: 12),
                 Center(child: Container(
-                  width: 82, height: 82,
-                  decoration: BoxDecoration(color: blush, borderRadius: BorderRadius.circular(26)),
-                  child: const Icon(Icons.content_cut_rounded, size: 45, color: wine),
+                  width: 72, height: 72,
+                  decoration: BoxDecoration(gradient:const LinearGradient(colors:[Color(0xff461121),wine],begin:Alignment.topLeft,end:Alignment.bottomRight),borderRadius: BorderRadius.circular(24)),
+                  child: const Stack(alignment:Alignment.center,children:[
+                    Text('K',style:TextStyle(fontFamily:'Bodoni',fontSize:43,height:1,fontWeight:FontWeight.w600,color:cream),textScaler:TextScaler.noScaling),
+                    Positioned(right:12,top:14,child:Icon(Icons.auto_awesome_rounded,size:13,color:Color(0xffffdfbe))),
+                  ]),
                 )),
                 const SizedBox(height: 15),
                 const Text('Kuaförüm', textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 36, fontWeight: FontWeight.w900, color: wine, letterSpacing: -1.2)),
-                const Text('Güzelliğin Yeni Adresi ♡', textAlign: TextAlign.center,
+                  style: TextStyle(fontFamily:'Bodoni',fontSize: 38, fontWeight: FontWeight.w600, color: wine, letterSpacing: -1.2)),
+                const Text('Güzelliğin Yeni Adresi', textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 14, color: muted, fontStyle: FontStyle.italic)),
                 const SizedBox(height: 34),
                 Container(
@@ -203,7 +207,7 @@ class _LoginEntryPageState extends State<LoginEntryPage> {
                   ),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     Text(isRegister ? 'Hesabını oluştur' : 'Tekrar hoş geldin',
-                      style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w800, color: ink)),
+                      style: const TextStyle(fontFamily:'Bodoni',fontSize: 26, fontWeight: FontWeight.w600, color: ink)),
                     const SizedBox(height: 6),
                     Text(isRegister ? 'Kuaförüm ailesine katıl.' : 'Devam etmek için hesabına giriş yap.',
                       style: const TextStyle(color: muted, fontSize: 13)),
@@ -229,7 +233,7 @@ class _LoginEntryPageState extends State<LoginEntryPage> {
                       keyboardType: TextInputType.emailAddress,
                       autofillHints: const [AutofillHints.email],
                       decoration: InputDecoration(
-                        hintText: 'ornek@email.com',
+                        hintText: 'E-posta',
                         prefixIcon: const Icon(Icons.mail_outline_rounded, color: wine),
                         filled: true, fillColor: cream,
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
@@ -312,7 +316,7 @@ class RolePicker extends StatelessWidget {
       Center(child: Container(width: 88, height: 88, decoration: BoxDecoration(color: blush, borderRadius: BorderRadius.circular(28)), child: const Icon(Icons.spa_rounded, size: 52, color: wine))),
       const SizedBox(height: 14),
       const Text('Kuaförüm', textAlign: TextAlign.center, style: TextStyle(fontSize: 38, fontWeight: FontWeight.w800, color: wine, letterSpacing: -1.5)),
-      const Text('Güzelliğin Yeni Adresi ♡', textAlign: TextAlign.center, style: TextStyle(fontSize: 17, fontStyle: FontStyle.italic, color: ink)),
+      const Text('Güzelliğin Yeni Adresi', textAlign: TextAlign.center, style: TextStyle(fontSize: 17, fontStyle: FontStyle.italic, color: ink)),
       const SizedBox(height: 34),
       const Text('Devam etmek için rolünü seç', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: ink)),
       const SizedBox(height: 14),
@@ -455,6 +459,7 @@ class _RoleShellState extends State<RoleShell> {
     final leave = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
+                icon: const SalonEmblem(Icons.logout_rounded, size: 60),
                 title: const Text('Oturum kapatılsın mı?'),
                 content: const Text(
                     'Bu cihazdan çıkış yapacaksın. Kaydedilmemiş taslaklar silinecek.'),
@@ -545,7 +550,13 @@ class _RoleShellState extends State<RoleShell> {
               fit: BoxFit.scaleDown,
               child: Text(
                 'Kuaförüm',
-                style: TextStyle(color: wine, fontWeight: FontWeight.w800),
+                style: TextStyle(
+                    fontFamily: 'Bodoni',
+                    fontSize: 29,
+                    height: 1.2,
+                    letterSpacing: -1.25,
+                    color: wine,
+                    fontWeight: FontWeight.w600),
               )),
           actions: [
             if (widget.role == AppRole.customer)
@@ -590,30 +601,42 @@ class _RoleShellState extends State<RoleShell> {
           index: index,
           children: [
             for (final (i, d) in destinations.indexed)
-              if (i == index || d.$3 is SharePage)
+              if (d.$3 is SharePage)
+                TickerMode(enabled: i == index, child: d.$3)
+              else if (i == index)
                 d.$3
               else
                 const SizedBox.shrink(),
           ],
         ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: index,
-          onDestinationSelected: (v) {
-            setState(() => index = v);
-            updateBadge();
-          },
-          labelBehavior: MediaQuery.sizeOf(context).width < 370 ||
-                  MediaQuery.textScalerOf(context).scale(12) > 15
-              ? NavigationDestinationLabelBehavior.onlyShowSelected
-              : NavigationDestinationLabelBehavior.alwaysShow,
-          backgroundColor: Colors.white,
-          indicatorColor: blush,
-          height: 68,
-          destinations: [
-            for (final d in destinations)
-              NavigationDestination(icon: Icon(d.$2), label: d.$1),
-          ],
-        ),
+        bottomNavigationBar: DecoratedBox(
+            decoration: const BoxDecoration(color: Colors.white, boxShadow: [
+              BoxShadow(
+                  color: Color(0x0f471020),
+                  offset: Offset(0, -5),
+                  blurRadius: 20)
+            ]),
+            child: NavigationBar(
+              selectedIndex: index,
+              onDestinationSelected: (v) {
+                setState(() => index = v);
+                updateBadge();
+              },
+              labelBehavior: MediaQuery.sizeOf(context).width < 370 ||
+                      MediaQuery.textScalerOf(context).scale(12) > 15
+                  ? NavigationDestinationLabelBehavior.onlyShowSelected
+                  : NavigationDestinationLabelBehavior.alwaysShow,
+              backgroundColor: Colors.white,
+              indicatorColor: wine,
+              height: 72,
+              destinations: [
+                for (final d in destinations)
+                  NavigationDestination(
+                      icon: Icon(d.$2, color: muted, size: 23),
+                      selectedIcon: Icon(d.$2, color: Colors.white, size: 22),
+                      label: d.$1),
+              ],
+            )),
       ));
 }
 
@@ -640,22 +663,27 @@ class _DiscoverPageState extends State<DiscoverPage> {
   final repository = KuaforumFeedRepository();
   @override
   Widget build(BuildContext context) => FeedBrowser(
-    following: widget.following,
-    load: (offset, limit) => widget.following
-        ? repository.fetchFollowingFeed(offset: offset, limit: limit)
-        : repository.fetchDiscoverFeed(offset: offset, limit: limit),
-    card: (post) => LiveFeedPostCard(
-      post: post,
-      repository: repository,
-      isCustomer: widget.customer,
-    ),
-  );
+        following: widget.following,
+        load: (offset, limit) => widget.following
+            ? repository.fetchFollowingFeed(offset: offset, limit: limit)
+            : repository.fetchDiscoverFeed(offset: offset, limit: limit),
+        card: (post) => LiveFeedPostCard(
+          post: post,
+          repository: repository,
+          isCustomer: widget.customer,
+        ),
+      );
 }
+
 class LiveFeedPostCard extends StatefulWidget {
   final KuaforumFeedPost post;
   final KuaforumFeedRepository repository;
   final bool isCustomer;
-  const LiveFeedPostCard({super.key, required this.post, required this.repository,required this.isCustomer});
+  const LiveFeedPostCard(
+      {super.key,
+      required this.post,
+      required this.repository,
+      required this.isCustomer});
   @override
   State<LiveFeedPostCard> createState() => _LiveFeedPostCardState();
 }
@@ -681,11 +709,13 @@ class _LiveFeedPostCardState extends State<LiveFeedPostCard> {
   Future<void> loadFollowState() async {
     if (widget.post.isOwnPost) return;
     try {
-      final (business,author) = await (
-        widget.post.businessId.isEmpty ? Future.value(false) : widget.repository.isFollowingBusiness(widget.post.businessId),
+      final (business, author) = await (
+        widget.post.businessId.isEmpty
+            ? Future.value(false)
+            : widget.repository.isFollowingBusiness(widget.post.businessId),
         widget.post.isEmployeePost
-          ? widget.repository.isFollowingUser(widget.post.authorUserId)
-          : Future.value(false),
+            ? widget.repository.isFollowingUser(widget.post.authorUserId)
+            : Future.value(false),
       ).wait;
       if (!mounted) return;
       setState(() {
@@ -710,7 +740,8 @@ class _LiveFeedPostCardState extends State<LiveFeedPostCard> {
     } catch (_) {
       if (mounted) {
         setState(() => followingBusiness = wasFollowing);
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('İşletme takibi güncellenemedi.')));
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('İşletme takibi güncellenemedi.')));
       }
     }
   }
@@ -727,7 +758,8 @@ class _LiveFeedPostCardState extends State<LiveFeedPostCard> {
     } catch (_) {
       if (mounted) {
         setState(() => followingAuthor = wasFollowing);
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Çalışan takibi güncellenemedi.')));
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Çalışan takibi güncellenemedi.')));
       }
     }
   }
@@ -739,17 +771,21 @@ class _LiveFeedPostCardState extends State<LiveFeedPostCard> {
       final conversationId = await KuaforumMessagingRepository()
           .startEmployeeConversation(widget.post.authorUserId);
       if (!mounted) return;
-      await Navigator.push(context, MaterialPageRoute(
-        builder: (_) => ChatPage(
-          conversationId: conversationId,
-          title: widget.post.authorName,
-          subtitle: widget.post.businessName,
-        ),
-      ));
+      await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => ChatPage(
+              conversationId: conversationId,
+              title: widget.post.authorName,
+              subtitle: widget.post.businessName,
+            ),
+          ));
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Sohbet açılamadı. Tekrar dene.'), backgroundColor: wine),
+        SnackBar(
+            content: Text('Sohbet açılamadı. Tekrar dene.'),
+            backgroundColor: wine),
       );
     } finally {
       if (mounted) setState(() => openingChat = false);
@@ -766,14 +802,16 @@ class _LiveFeedPostCardState extends State<LiveFeedPostCard> {
       likes += liked ? 1 : -1;
     });
     try {
-      await widget.repository.toggleLike(widget.post.id, currentlyLiked: previousLiked);
+      await widget.repository
+          .toggleLike(widget.post.id, currentlyLiked: previousLiked);
     } catch (_) {
       if (mounted) {
         setState(() {
           liked = previousLiked;
           likes = previousLikes;
         });
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Beğeni kaydedilemedi.')));
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Beğeni kaydedilemedi.')));
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -782,121 +820,170 @@ class _LiveFeedPostCardState extends State<LiveFeedPostCard> {
 
   @override
   Widget build(BuildContext context) => Container(
-    margin: const EdgeInsets.only(bottom: 16),
-    padding: const EdgeInsets.all(12),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(22),
-      border: Border.all(color: blush),
-      boxShadow: [BoxShadow(color: wine.withOpacity(.05), blurRadius: 16, offset: const Offset(0, 5))],
-    ),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        const CircleAvatar(backgroundColor: blush, child: Icon(Icons.person, color: wine)),
-        const SizedBox(width: 9),
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(widget.post.authorName, style: const TextStyle(fontWeight: FontWeight.bold, color: ink)),
-          Text(widget.post.businessName, style: const TextStyle(color: muted, fontSize: 10)),
-        ])),
-        if (!widget.post.isOwnPost && followStateLoaded)
-          PopupMenuButton<String>(
-            icon: const Icon(Icons.more_horiz, color: muted),
-            onSelected: (value) {
-              if (value == 'report') reportPost(context,widget.post.id);
-              if (value == 'business') toggleBusinessFollow();
-              if (value == 'author') toggleAuthorFollow();
-            },
-            itemBuilder: (_) => [
-              const PopupMenuItem(value:'report',child:Text('Gönderiyi bildir')),
-              if (widget.post.businessId.isNotEmpty) PopupMenuItem(value: 'business', child: Text(followingBusiness ? 'İşletmeyi takipten çık' : 'İşletmeyi takip et')),
-              if (widget.post.isEmployeePost)
-                PopupMenuItem(value: 'author', child: Text(followingAuthor ? 'Çalışanı takipten çık' : 'Çalışanı takip et')),
-            ],
-          )
-        else if (!widget.post.isOwnPost)
-          const SizedBox.square(dimension:18,child:CircularProgressIndicator(strokeWidth:2)),
-      ]),
-      const SizedBox(height: 12),
-      ClipRRect(
-        borderRadius: BorderRadius.circular(17),
-        child: widget.post.mediaUrl.isEmpty ? const SizedBox(height:120,child:Center(child:Text('Medya kullanılamıyor.'))) : widget.post.isVideo
-          ? InlineFeedVideo(url: widget.post.mediaUrl)
-          : Image.network(
-              widget.post.mediaUrl,
-              height: 215,
+        margin: const EdgeInsets.only(bottom: 16),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: blush),
+          boxShadow: [
+            BoxShadow(
+                color: wine.withOpacity(.05),
+                blurRadius: 16,
+                offset: const Offset(0, 5))
+          ],
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            SalonInitials(widget.post.authorName, radius: 21),
+            const SizedBox(width: 9),
+            Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                  Text(widget.post.authorName,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, color: ink)),
+                  if (widget.post.businessName.isNotEmpty &&
+                      widget.post.authorName != widget.post.businessName)
+                    Text(widget.post.businessName,
+                        style: const TextStyle(color: muted, fontSize: 12)),
+                ])),
+            if (!widget.post.isOwnPost && followStateLoaded)
+              PopupMenuButton<String>(
+                icon: const Icon(Icons.more_horiz, color: muted),
+                onSelected: (value) {
+                  if (value == 'report') reportPost(context, widget.post.id);
+                  if (value == 'business') toggleBusinessFollow();
+                  if (value == 'author') toggleAuthorFollow();
+                },
+                itemBuilder: (_) => [
+                  const PopupMenuItem(
+                      value: 'report',
+                      child: Row(children: [
+                        Icon(Icons.flag_outlined, color: wine),
+                        SizedBox(width: 10),
+                        Flexible(child: Text('Gönderiyi bildir'))
+                      ])),
+                  if (widget.post.businessId.isNotEmpty)
+                    PopupMenuItem(
+                        value: 'business',
+                        child: Text(followingBusiness
+                            ? 'İşletmeyi takipten çık'
+                            : 'İşletmeyi takip et')),
+                  if (widget.post.isEmployeePost)
+                    PopupMenuItem(
+                        value: 'author',
+                        child: Text(followingAuthor
+                            ? 'Çalışanı takipten çık'
+                            : 'Çalışanı takip et')),
+                ],
+              )
+            else if (!widget.post.isOwnPost)
+              const SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2)),
+          ]),
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(17),
+            child: widget.post.mediaUrl.isEmpty
+                ? const SizedBox(
+                    height: 120,
+                    child: Center(child: Text('Medya kullanılamıyor.')))
+                : widget.post.isVideo
+                    ? InlineFeedVideo(url: widget.post.mediaUrl)
+                    : SalonPhoto(widget.post),
+          ),
+          const SizedBox(height: 12),
+          Text(widget.post.caption,
+              style: const TextStyle(fontWeight: FontWeight.w600, color: ink)),
+          const SizedBox(height: 9),
+          Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 14,
+              runSpacing: 6,
+              children: [
+                InkWell(
+                  onTap: toggleLike,
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(liked ? Icons.favorite : Icons.favorite_border,
+                        color: rose),
+                    const SizedBox(width: 5),
+                    Text('$likes', style: const TextStyle(color: muted)),
+                  ]),
+                ),
+                InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => showModalBottomSheet<void>(
+                    context: context,
+                    isScrollControlled: true,
+                    backgroundColor: Colors.transparent,
+                    builder: (_) => FeedCommentsSheet(
+                      postId: widget.post.id,
+                      repository: widget.repository,
+                    ),
+                  ),
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(Icons.mode_comment_outlined, color: muted),
+                      SizedBox(width: 5),
+                      Text('Yorumlar',
+                          style: TextStyle(color: muted, fontSize: 12)),
+                    ]),
+                  ),
+                ),
+                Text(
+                  '${widget.post.createdAt.day}.${widget.post.createdAt.month}.${widget.post.createdAt.year}',
+                  style: const TextStyle(color: muted, fontSize: 10),
+                ),
+              ]),
+          if (widget.isCustomer &&
+              widget.post.businessId.isNotEmpty &&
+              !widget.post.isOwnPost)
+            SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                    onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => SalonDetail(
+                                businessId: widget.post.businessId,
+                                staffId: widget.post.isEmployeePost
+                                    ? widget.post.authorUserId
+                                    : null))),
+                    icon: const Icon(Icons.calendar_month),
+                    label: const Text('Salonu incele ve randevu al'))),
+          if (widget.isCustomer &&
+              widget.post.isEmployeePost &&
+              !widget.post.isOwnPost) ...[
+            const SizedBox(height: 10),
+            SizedBox(
               width: double.infinity,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => Container(
-                height: 215,
-                color: blush,
-                child: const Center(child: Icon(Icons.broken_image_outlined, color: wine, size: 42)),
+              child: OutlinedButton.icon(
+                onPressed: openingChat ? null : openEmployeeChat,
+                icon: const Icon(Icons.chat_bubble_outline),
+                label: Text(openingChat
+                    ? 'Sohbet açılıyor...'
+                    : 'Çalışana mesaj gönder'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: wine,
+                  side: const BorderSide(color: blush),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(13)),
+                ),
               ),
             ),
-      ),
-      const SizedBox(height: 12),
-      Text(widget.post.caption, style: const TextStyle(fontWeight: FontWeight.w600, color: ink)),
-      const SizedBox(height: 9),
-      Wrap(crossAxisAlignment:WrapCrossAlignment.center,spacing:14,runSpacing:6,children: [
-        InkWell(
-          onTap: toggleLike,
-          child: Row(children: [
-            Icon(liked ? Icons.favorite : Icons.favorite_border, color: rose),
-            const SizedBox(width: 5),
-            Text('$likes', style: const TextStyle(color: muted)),
-          ]),
-        ),
-        InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: () => showModalBottomSheet<void>(
-            context: context,
-            isScrollControlled: true,
-            backgroundColor: Colors.transparent,
-            builder: (_) => FeedCommentsSheet(
-              postId: widget.post.id,
-              repository: widget.repository,
-            ),
-          ),
-          child: const Padding(
-            padding: EdgeInsets.symmetric(vertical: 4),
-            child: Row(children: [
-              Icon(Icons.mode_comment_outlined, color: muted),
-              SizedBox(width: 5),
-              Text('Yorumlar', style: TextStyle(color: muted, fontSize: 12)),
-            ]),
-          ),
-        ),
-        Text(
-          '${widget.post.createdAt.day}.${widget.post.createdAt.month}.${widget.post.createdAt.year}',
-          style: const TextStyle(color: muted, fontSize: 10),
-        ),
-      ]),
-      if (widget.isCustomer && widget.post.businessId.isNotEmpty && !widget.post.isOwnPost)
-        SizedBox(width:double.infinity,child:FilledButton.icon(
-          onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>SalonDetail(businessId:widget.post.businessId,staffId:widget.post.isEmployeePost?widget.post.authorUserId:null))),
-          icon:const Icon(Icons.calendar_month),label:const Text('Salonu incele ve randevu al'))),
-      if (widget.isCustomer && widget.post.isEmployeePost && !widget.post.isOwnPost) ...[
-        const SizedBox(height: 10),
-        SizedBox(
-          width: double.infinity,
-          child: OutlinedButton.icon(
-            onPressed: openingChat ? null : openEmployeeChat,
-            icon: const Icon(Icons.chat_bubble_outline),
-            label: Text(openingChat ? 'Sohbet açılıyor...' : 'Çalışana Mesaj Gönder'),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: wine,
-              side: const BorderSide(color: blush),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
-            ),
-          ),
-        ),
-      ],
-    ]),
-  );
+          ],
+        ]),
+      );
 }
 
 class InlineFeedVideo extends StatefulWidget {
   final String url;
-  const InlineFeedVideo({super.key, required this.url});
+  final bool local;
+  const InlineFeedVideo({super.key, required this.url, this.local = false});
 
   @override
   State<InlineFeedVideo> createState() => _InlineFeedVideoState();
@@ -907,18 +994,27 @@ class _InlineFeedVideoState extends State<InlineFeedVideo> {
   bool loading = false;
   bool failed = false;
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (widget.local && !TickerMode.of(context)) controller?.pause();
+  }
+
   Future<void> togglePlayback() async {
     if (loading || failed) return;
     final current = controller;
     if (current == null) {
       setState(() => loading = true);
-      final next = VideoPlayerController.networkUrl(Uri.parse(widget.url));
+      final next = widget.local
+          ? VideoPlayerController.file(File(widget.url))
+          : VideoPlayerController.networkUrl(Uri.parse(widget.url));
       controller = next;
       try {
         await next.initialize();
         if (!mounted) return;
         await next.setLooping(false);
-        await next.play();
+        if (mounted && (!widget.local || TickerMode.of(context)))
+          await next.play();
         if (mounted) setState(() => loading = false);
       } catch (_) {
         if (!mounted) return;
@@ -955,7 +1051,8 @@ class _InlineFeedVideoState extends State<InlineFeedVideo> {
         height: 215,
         width: double.infinity,
         color: ink,
-        child: const Center(child: Column(
+        child: const Center(
+            child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(Icons.videocam_off_outlined, color: Colors.white70, size: 38),
@@ -971,35 +1068,39 @@ class _InlineFeedVideoState extends State<InlineFeedVideo> {
       return Container(
         height: 215,
         width: double.infinity,
-        color: ink,
-        child: Center(child: loading
-            ? const CircularProgressIndicator(color: Colors.white)
-            : Column(mainAxisSize: MainAxisSize.min, children: [
-                IconButton.filled(
-                  onPressed: togglePlayback,
-                  style: IconButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: wine,
-                    fixedSize: const Size(62, 62),
-                  ),
-                  icon: const Icon(Icons.play_arrow_rounded, size: 38),
-                ),
-                const SizedBox(height: 7),
-                const Text('Videoyu oynat', style: TextStyle(color: Colors.white70)),
-              ])),
+        decoration: const BoxDecoration(
+            gradient:
+                LinearGradient(colors: [Color(0xff371321), Color(0xff631c36)])),
+        child: Center(
+            child: loading
+                ? const CircularProgressIndicator(color: Colors.white)
+                : Column(mainAxisSize: MainAxisSize.min, children: [
+                    IconButton.filled(
+                      onPressed: togglePlayback,
+                      style: IconButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        foregroundColor: wine,
+                        fixedSize: const Size(62, 62),
+                      ),
+                      icon: const Icon(Icons.play_arrow_rounded, size: 38),
+                    ),
+                    const SizedBox(height: 7),
+                    const Text('Videoyu oynat',
+                        style: TextStyle(color: Colors.white70)),
+                  ])),
       );
     }
 
     return AspectRatio(
-      aspectRatio: current.value.aspectRatio > 0
-          ? current.value.aspectRatio
-          : 16 / 9,
+      aspectRatio:
+          current.value.aspectRatio > 0 ? current.value.aspectRatio : 16 / 9,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(17),
         child: Stack(fit: StackFit.expand, children: [
           VideoPlayer(current),
           if (!current.value.isPlaying)
-            Center(child: IconButton.filled(
+            Center(
+                child: IconButton.filled(
               onPressed: togglePlayback,
               style: IconButton.styleFrom(
                 backgroundColor: Colors.black54,
@@ -1082,11 +1183,15 @@ class _FeedCommentsSheetState extends State<FeedCommentsSheet> {
       await widget.repository.addComment(widget.postId, text);
       if (!mounted) return;
       if (controller.text.trim() == text) controller.clear();
-      setState(() { comments = widget.repository.fetchComments(widget.postId); });
+      setState(() {
+        comments = widget.repository.fetchComments(widget.postId);
+      });
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Yorum gönderilemedi. Bağlantını kontrol et.'), backgroundColor: wine),
+        SnackBar(
+            content: Text('Yorum gönderilemedi. Bağlantını kontrol et.'),
+            backgroundColor: wine),
       );
     } finally {
       if (mounted) setState(() => sending = false);
@@ -1095,142 +1200,167 @@ class _FeedCommentsSheetState extends State<FeedCommentsSheet> {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-    child: Container(
-      height: MediaQuery.of(context).size.height * .76,
-      decoration: const BoxDecoration(
-        color: cream,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Column(children: [
-          const SizedBox(height: 11),
-          Container(width: 42, height: 4, decoration: BoxDecoration(
-            color: blush, borderRadius: BorderRadius.circular(8),
-          )),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 14, 18, 10),
-            child: Row(children: [
-              const Expanded(child: Text('Yorumlar', style: TextStyle(
-                color: ink, fontSize: 19, fontWeight: FontWeight.w800,
-              ))),
-              IconButton(
-                onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.close, color: muted),
-              ),
-            ]),
+        padding:
+            EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+        child: Container(
+          height: MediaQuery.of(context).size.height * .76,
+          decoration: const BoxDecoration(
+            color: cream,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
           ),
-          const Divider(height: 1, color: blush),
-          Expanded(
-            child: FutureBuilder<List<Map<String, dynamic>>>(
-              future: comments,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(child: CircularProgressIndicator(color: wine));
-                }
-                if (snapshot.hasError) {
-                  return Center(child: OutlinedButton.icon(
-                    icon: const Icon(Icons.refresh),
-                    label: const Text('Yorumları yeniden yükle'),
-                    onPressed: () => setState(() {
-                      comments = widget.repository.fetchComments(widget.postId);
-                    }),
-                  ));
-                }
-                final items = snapshot.data ?? [];
-                if (items.isEmpty) {
-                  return const Center(child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.chat_bubble_outline, size: 38, color: rose),
-                      SizedBox(height: 9),
-                      Text('Henüz yorum yok', style: TextStyle(
-                        color: ink, fontWeight: FontWeight.bold,
-                      )),
-                      SizedBox(height: 4),
-                      Text('İlk yorumu sen yaz ♡', style: TextStyle(color: muted)),
-                    ],
-                  ));
-                }
-                return ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
-                  itemCount: items.length,
-                  separatorBuilder: (_, __) => const Divider(color: blush, height: 18),
-                  itemBuilder: (context, index) {
-                    final item = items[index];
-                    final date = DateTime.tryParse(item['created_at'] as String? ?? '')?.toLocal();
-                    final dateText = date == null
-                        ? ''
-                        : '${date.day}.${date.month}.${date.year}';
-                    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      const CircleAvatar(
-                        radius: 18,
-                        backgroundColor: blush,
-                        child: Icon(Icons.person, size: 19, color: wine),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(children: [
-                            Expanded(child: Text(
-                              item['author_name'] as String? ?? 'Kuaförüm kullanıcısı',
-                              style: const TextStyle(color: ink, fontWeight: FontWeight.w700),
-                            )),
-                            Text(dateText, style: const TextStyle(color: muted, fontSize: 10)),
-                          ]),
-                          const SizedBox(height: 4),
-                          Text(item['body'] as String? ?? '',
-                            style: const TextStyle(color: ink, height: 1.35)),
-                        ],
-                      )),
-                    ]);
+          child: SafeArea(
+            top: false,
+            child: Column(children: [
+              const SizedBox(height: 11),
+              Container(
+                  width: 42,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: blush,
+                    borderRadius: BorderRadius.circular(8),
+                  )),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 14, 18, 10),
+                child: Row(children: [
+                  const Expanded(
+                      child: Text('Yorumlar',
+                          style: TextStyle(
+                            fontFamily: 'Bodoni',
+                            color: ink,
+                            fontSize: 25,
+                            fontWeight: FontWeight.w600,
+                          ))),
+                  IconButton(
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.close, color: muted),
+                  ),
+                ]),
+              ),
+              const Divider(height: 1, color: blush),
+              Expanded(
+                child: FutureBuilder<List<Map<String, dynamic>>>(
+                  future: comments,
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState == ConnectionState.waiting) {
+                      return const Center(
+                          child: CircularProgressIndicator(color: wine));
+                    }
+                    if (snapshot.hasError) {
+                      return Center(
+                          child: OutlinedButton.icon(
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Yorumları yeniden yükle'),
+                        onPressed: () => setState(() {
+                          comments =
+                              widget.repository.fetchComments(widget.postId);
+                        }),
+                      ));
+                    }
+                    final items = snapshot.data ?? [];
+                    if (items.isEmpty) {
+                      return const Center(
+                          child: SingleChildScrollView(
+                              child: SalonEmpty('Henüz yorum yok',
+                                  Icons.mode_comment_outlined,
+                                  hint: 'İlk yorumu sen yaz.')));
+                    }
+                    return ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
+                      itemCount: items.length,
+                      separatorBuilder: (_, __) =>
+                          const Divider(color: blush, height: 18),
+                      itemBuilder: (context, index) {
+                        final item = items[index];
+                        final date = DateTime.tryParse(
+                                item['created_at'] as String? ?? '')
+                            ?.toLocal();
+                        final dateText = date == null
+                            ? ''
+                            : '${date.day}.${date.month}.${date.year}';
+                        return Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              SalonInitials(
+                                  item['author_name'] as String? ?? 'K',
+                                  radius: 19),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                  child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(children: [
+                                    Expanded(
+                                        child: Text(
+                                      item['author_name'] as String? ??
+                                          'Kuaförüm kullanıcısı',
+                                      style: const TextStyle(
+                                          color: ink,
+                                          fontWeight: FontWeight.w700),
+                                    )),
+                                    Text(dateText,
+                                        style: const TextStyle(
+                                            color: muted, fontSize: 10)),
+                                  ]),
+                                  const SizedBox(height: 4),
+                                  Text(item['body'] as String? ?? '',
+                                      style: const TextStyle(
+                                          color: ink, height: 1.35)),
+                                ],
+                              )),
+                            ]);
+                      },
+                    );
                   },
-                );
-              },
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Expanded(child: TextField(
-                controller: controller,
-                minLines: 1,
-                maxLines: 4,
-                maxLength: 1000,
-                decoration: InputDecoration(
-                  hintText: 'Güzel bir yorum yaz...',
-                  counterText: '',
-                  filled: true,
-                  fillColor: Colors.white,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(18),
-                    borderSide: const BorderSide(color: blush),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(18),
-                    borderSide: const BorderSide(color: blush),
-                  ),
                 ),
-              )),
-              const SizedBox(width: 8),
-              IconButton.filled(
-                onPressed: sending ? null : sendComment,
-                style: IconButton.styleFrom(backgroundColor: wine, foregroundColor: Colors.white),
-                icon: sending
-                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(
-                        strokeWidth: 2, color: Colors.white,
-                      ))
-                    : const Icon(Icons.send_rounded),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+                child:
+                    Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                  Expanded(
+                      child: TextField(
+                    controller: controller,
+                    minLines: 1,
+                    maxLines: 4,
+                    maxLength: 1000,
+                    decoration: InputDecoration(
+                      hintText: 'Yorumunu yaz…',
+                      counterText: '',
+                      filled: true,
+                      fillColor: Colors.white,
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 15, vertical: 12),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(18),
+                        borderSide: const BorderSide(color: blush),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(18),
+                        borderSide: const BorderSide(color: blush),
+                      ),
+                    ),
+                  )),
+                  const SizedBox(width: 8),
+                  IconButton.filled(
+                    onPressed: sending ? null : sendComment,
+                    style: IconButton.styleFrom(
+                        backgroundColor: wine, foregroundColor: Colors.white),
+                    icon: sending
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ))
+                        : const Icon(Icons.send_rounded),
+                  ),
+                ]),
               ),
             ]),
           ),
-        ]),
-      ),
-    ),
-  );
+        ),
+      );
 }
 
 class MessagesPage extends StatefulWidget {
@@ -1344,21 +1474,9 @@ class _MessagesPageState extends State<MessagesPage> {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
             children: [
-              const Text('Mesajlar',
-                  style: TextStyle(
-                      fontSize: 24, fontWeight: FontWeight.w800, color: ink)),
-              const SizedBox(height: 5),
-              const Text(
-                  'İşletmelere veya çalışanlara doğrudan mesaj gönderebilirsin.',
-                  style: TextStyle(color: muted)),
-              const SizedBox(height: 14),
-              const Text('İşletmeye mesaj gönder',
-                  style: TextStyle(
-                      color: ink, fontSize: 16, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 8),
-              Row(children: [
-                Expanded(
-                    child: TextField(
+              const SalonHeading('Mesajlar', Icons.forum_outlined),
+              const SizedBox(height: 16),
+              TextField(
                   controller: searchController,
                   textInputAction: TextInputAction.search,
                   onSubmitted: (_) => searchBusinesses(),
@@ -1367,28 +1485,16 @@ class _MessagesPageState extends State<MessagesPage> {
                       setState(() => businessResults = null);
                   },
                   decoration: InputDecoration(
-                    hintText: 'İşletme adı ara...',
-                    prefixIcon: const Icon(Icons.search, color: wine),
-                    filled: true,
-                    fillColor: Colors.white,
-                    contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 12),
-                    border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: const BorderSide(color: blush)),
-                    enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: const BorderSide(color: blush)),
-                  ),
-                )),
-                const SizedBox(width: 8),
-                IconButton.filled(
-                  onPressed: searchBusinesses,
-                  style: IconButton.styleFrom(
-                      backgroundColor: wine, foregroundColor: Colors.white),
-                  icon: const Icon(Icons.search),
-                ),
-              ]),
+                    hintText: 'Salon ara',
+                    prefixIcon: const Icon(Icons.search_rounded),
+                    suffixIcon: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: IconButton.filled(
+                            tooltip: 'Salonu bul',
+                            onPressed: searchBusinesses,
+                            icon: const Icon(Icons.arrow_forward_rounded,
+                                size: 20))),
+                  )),
               if (businessResults != null)
                 FutureBuilder<List<Map<String, dynamic>>>(
                   future: businessResults,
@@ -1449,11 +1555,24 @@ class _MessagesPageState extends State<MessagesPage> {
                   },
                 ),
               const SizedBox(height: 20),
-              const Text('Sohbetlerin',
-                  style: TextStyle(
-                      color: ink, fontSize: 16, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 8),
-              if (snapshot.connectionState == ConnectionState.waiting)
+              Row(children: [
+                const Expanded(
+                    child: Text('SOHBETLER',
+                        style: TextStyle(
+                            color: muted,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 11,
+                            letterSpacing: 1.6))),
+                if (snapshot.hasData)
+                  Text('${snapshot.data!.length}',
+                      style: const TextStyle(
+                          color: wine,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700)),
+              ]),
+              const SizedBox(height: 12),
+              if (snapshot.connectionState == ConnectionState.waiting &&
+                  !snapshot.hasData)
                 const Padding(
                     padding: EdgeInsets.all(30),
                     child:
@@ -1473,23 +1592,8 @@ class _MessagesPageState extends State<MessagesPage> {
                   ]),
                 )
               else if ((snapshot.data ?? []).isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 24, horizontal: 12),
-                  child: Column(children: [
-                    Icon(Icons.forum_outlined, color: rose, size: 42),
-                    SizedBox(height: 10),
-                    Text('Henüz sohbetin yok',
-                        style: TextStyle(
-                            color: ink,
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold)),
-                    SizedBox(height: 6),
-                    Text(
-                        'Yukarıdan işletme arayarak doğrudan sohbet başlatabilirsin.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: muted, height: 1.4)),
-                  ]),
-                )
+                const SalonEmpty('Henüz sohbetin yok', Icons.forum_outlined,
+                    hint: 'Mesaj göndermek istediğin salonu yukarıdan ara.')
               else
                 ...snapshot.data!.map((conversation) => Card(
                       color: Colors.white,
@@ -1501,29 +1605,32 @@ class _MessagesPageState extends State<MessagesPage> {
                       child: ListTile(
                         contentPadding: const EdgeInsets.symmetric(
                             horizontal: 13, vertical: 5),
-                        leading: CircleAvatar(
-                          backgroundColor: blush,
-                          child: Icon(
-                              conversation['employee_id'] == null &&
-                                      conversation['business_name'] !=
-                                          'Doğrudan mesaj'
-                                  ? Icons.storefront_outlined
-                                  : Icons.person,
-                              color: wine),
-                        ),
-                        title: Text(
-                            conversation['peer_name'] as String? ?? 'Sohbet',
-                            style: const TextStyle(
-                                fontWeight: FontWeight.bold, color: ink)),
-                        subtitle: Text(
-                          '${conversation['business_name'] ?? 'İşletme'}  •  ${conversation['last_message'] ?? ''}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: muted, fontSize: 12),
-                        ),
-                        trailing: Text(
-                            messageTime(conversation['last_message_at']),
-                            style: Theme.of(context).textTheme.labelSmall),
+                        leading: SalonInitials(
+                            conversation['peer_name'] as String? ?? 'Sohbet'),
+                        title: Row(children: [
+                          Expanded(
+                              child: Text(
+                                  conversation['peer_name'] as String? ??
+                                      'Sohbet',
+                                  overflow: TextOverflow.ellipsis,
+                                  maxLines: 1,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      color: ink))),
+                          const SizedBox(width: 8),
+                          Text(messageTime(conversation['last_message_at']),
+                              style:
+                                  const TextStyle(color: muted, fontSize: 11))
+                        ]),
+                        subtitle: Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(
+                                conversation['last_message'] as String? ??
+                                    'Sohbet başladı',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                    color: muted, fontSize: 13, height: 1.4))),
                         onTap: () => Navigator.push(
                             context,
                             MaterialPageRoute(
@@ -1628,13 +1735,31 @@ class _ChatPageState extends State<ChatPage> {
         backgroundColor: cream,
         appBar: AppBar(
           backgroundColor: Colors.white,
-          title:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(widget.title,
-                style: const TextStyle(
-                    color: wine, fontSize: 16, fontWeight: FontWeight.bold)),
-            Text(widget.subtitle,
-                style: const TextStyle(color: muted, fontSize: 11)),
+          toolbarHeight: 70,
+          titleSpacing: 0,
+          title: Row(children: [
+            SalonInitials(widget.title, radius: 21),
+            const SizedBox(width: 10),
+            Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                  Text(widget.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontFamily: 'Manrope',
+                          color: ink,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700)),
+                  if (widget.subtitle != widget.title)
+                    Text(widget.subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontFamily: 'Manrope', color: muted, fontSize: 12)),
+                ])),
+            const SizedBox(width: 16)
           ]),
         ),
         body: Column(children: [
@@ -1662,8 +1787,10 @@ class _ChatPageState extends State<ChatPage> {
                 final rows = snapshot.data!;
                 if (rows.isEmpty) {
                   return const Center(
-                      child: Text('Sohbet başladı. İlk mesajı sen gönder ♡',
-                          style: TextStyle(color: muted)));
+                      child: SingleChildScrollView(
+                          child: SalonEmpty(
+                              'Sohbet başladı', Icons.waving_hand_outlined,
+                              hint: 'İlk mesajı sen gönder.')));
                 }
                 final userId = Supabase.instance.client.auth.currentUser?.id;
                 return ListView.builder(
@@ -1712,7 +1839,7 @@ class _ChatPageState extends State<ChatPage> {
                     textInputAction: TextInputAction.send,
                     onSubmitted: (_) => send(),
                     decoration: InputDecoration(
-                      hintText: 'Mesajını yaz...',
+                      hintText: 'Mesajını yaz…',
                       filled: true,
                       fillColor: cream,
                       contentPadding: const EdgeInsets.symmetric(
@@ -1769,17 +1896,18 @@ class _SharePageState extends State<SharePage> {
               source: ImageSource.gallery,
               imageQuality: 88,
             );
-      if(file==null || !mounted)return;
-      final issue = mediaProblem(file.path,await file.length(),video:video);
-      if(!mounted) return;
-      if(issue!=null){
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(issue)));
+      if (file == null || !mounted) return;
+      final issue = mediaProblem(file.path, await file.length(), video: video);
+      if (!mounted) return;
+      if (issue != null) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(issue)));
         return;
       }
       setState(() {
-          selectedMedia = file;
-          isVideo = video;
-        });
+        selectedMedia = file;
+        isVideo = video;
+      });
     } on Exception {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1843,268 +1971,149 @@ class _SharePageState extends State<SharePage> {
     }
   }
 
+  Widget mediaPreview() {
+    final file = selectedMedia;
+    return ClipRRect(
+        borderRadius: BorderRadius.circular(22),
+        child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 220),
+            child: file == null
+                ? Stack(alignment: Alignment.centerLeft, children: [
+                    const Positioned.fill(
+                        child: ColoredBox(color: Color(0xff360814))),
+                    Positioned.fill(
+                        child: Image.asset('assets/studio.png',
+                            fit: BoxFit.cover, excludeFromSemantics: true)),
+                    Positioned.fill(
+                        child: DecoratedBox(
+                            decoration: BoxDecoration(
+                                gradient: LinearGradient(colors: [
+                      const Color(0xff280311).withValues(alpha: .74),
+                      Colors.transparent
+                    ])))),
+                    ConstrainedBox(
+                        constraints: const BoxConstraints(
+                            minHeight: 172, minWidth: double.infinity),
+                        child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                vertical: 24, horizontal: 20),
+                            child: FractionallySizedBox(
+                                widthFactor: .55,
+                                alignment: Alignment.centerLeft,
+                                child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      const Icon(Icons.collections_outlined,
+                                          color: Color(0xffffdfc5), size: 26),
+                                      const SizedBox(height: 14),
+                                      const Text('Fotoğraf veya video seç',
+                                          style: TextStyle(
+                                              fontFamily: 'Bodoni',
+                                              fontSize: 24,
+                                              height: 1.1,
+                                              fontWeight: FontWeight.w600,
+                                              color: Colors.white)),
+                                      const SizedBox(height: 10),
+                                      const Text('En fazla 50 MB',
+                                          style: TextStyle(
+                                              fontSize: 12,
+                                              color: Color(0xffffe8df))),
+                                    ])))),
+                  ])
+                : Stack(key: ValueKey(file.path), children: [
+                    if (isVideo)
+                      InlineFeedVideo(url: file.path, local: true)
+                    else
+                      Image.file(File(file.path),
+                          fit: BoxFit.contain,
+                          height: 285,
+                          width: double.infinity,
+                          errorBuilder: (_, __, ___) => const SalonEmpty(
+                              'Görsel açılamadı.',
+                              Icons.broken_image_outlined)),
+                    Positioned(
+                        top: 8,
+                        left: 8,
+                        child: IconButton.filled(
+                            tooltip: 'Seçimi kaldır',
+                            style: IconButton.styleFrom(
+                                backgroundColor: Colors.black54,
+                                foregroundColor: Colors.white),
+                            icon: const Icon(Icons.close_rounded),
+                            onPressed: publishing
+                                ? null
+                                : () => setState(() {
+                                      selectedMedia = null;
+                                      isVideo = false;
+                                    }))),
+                  ])));
+  }
+
   @override
-  Widget build(BuildContext context) => PageBody(
-    children: [
-      Row(
-        children: [
-          const Expanded(
-            child: Text(
-              'Yeni Paylaşım',
-              style: TextStyle(
-                fontSize: 23,
-                fontWeight: FontWeight.w800,
-                color: ink,
-              ),
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: blush,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Text(
-              widget.businessPost ? 'İŞLETME' : 'ÇALIŞAN',
-              style: const TextStyle(
-                color: wine,
-                fontWeight: FontWeight.w800,
-                fontSize: 10,
-                letterSpacing: 1,
-              ),
-            ),
-          ),
-        ],
-      ),
-      const SizedBox(height: 5),
-      Text(
-        widget.businessPost
-            ? 'Salonunun güzelliklerini müşterilerinle paylaş.'
-            : 'Yaptığın işleri paylaş, ilham ver ve portfolyonu büyüt.',
-        style: const TextStyle(color: muted),
-      ),
-      const SizedBox(height: 16),
-      Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: blush),
-          boxShadow: [
-            BoxShadow(
-              color: wine.withOpacity(.07),
-              blurRadius: 18,
-              offset: const Offset(0, 7),
-            ),
-          ],
-        ),
-        child: Column(
-          children: [
-            Container(
-              height: 230,
-              width: double.infinity,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(18),
-                gradient: const LinearGradient(
-                  colors: [
-                    Color(0xFFF4DCE2),
-                    Color(0xFFD88DA2),
-                    Color(0xFF8E2947),
-                  ],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-              ),
-              child: Stack(
-                children: [
-                  Positioned(
-                    right: 14,
-                    top: 14,
-                    child: Container(
-                      padding: const EdgeInsets.all(9),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(.85),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.auto_awesome, color: wine),
-                    ),
-                  ),
-                  Center(
-                    child: selectedMedia != null && !isVideo
-                        ? ClipRRect(
-                            borderRadius: BorderRadius.circular(18),
-                            child: Image.file(
-                              File(selectedMedia!.path),
-                              width: double.infinity,
-                              height: 230,
-                              fit: BoxFit.cover,
-                            ),
-                          )
-                        : Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                isVideo
-                                    ? Icons.videocam_rounded
-                                    : Icons.add_photo_alternate_rounded,
-                                size: 54,
-                                color: Colors.white,
-                              ),
-                              const SizedBox(height: 9),
-                              Text(
-                                selectedMedia == null
-                                    ? 'Fotoğraf veya video seç'
-                                    : 'Video hazır',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              const Text(
-                                'En güzel dönüşümünü burada göster ♡',
-                                style: TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 11,
-                                ),
-                              ),
-                            ],
-                          ),
-                  ),
-                  Positioned(
-                    left: 12,
-                    bottom: 12,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 7,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withOpacity(.2),
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                      child: const Text(
-                        'ÖN İZLEME',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 9,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 1,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: publishing ? null : () => chooseMedia(false),
-                    icon: const Icon(Icons.image_outlined),
-                    label: const Text('Fotoğraf'),
+  Widget build(BuildContext context) => PageBody(children: [
+        const SalonHeading('Yeni paylaşım', Icons.add_photo_alternate_outlined),
+        const SizedBox(height: 6),
+        Text(
+            widget.businessPost
+                ? 'Salon portfolyona yeni bir çalışma ekle.'
+                : 'Kendi portfolyona yeni bir çalışma ekle.',
+            style: const TextStyle(color: muted)),
+        const SizedBox(height: 20),
+        mediaPreview(),
+        const SizedBox(height: 12),
+        Row(children: [
+          for (final video in [false, true]) ...[
+            if (video) const SizedBox(width: 10),
+            Expanded(
+                child: OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: wine,
-                      side: const BorderSide(color: blush),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 9),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: publishing ? null : () => chooseMedia(true),
-                    icon: const Icon(Icons.videocam_outlined),
-                    label: const Text('Video'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: wine,
-                      side: const BorderSide(color: blush),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              enabled: !publishing,
-              controller: caption,
-              maxLines: 4,
-              maxLength: 500,
-              decoration: InputDecoration(
-                hintText: 'Bu güzel çalışmayı anlat... ♡',
-                filled: true,
-                fillColor: cream,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(15),
-                  borderSide: BorderSide.none,
-                ),
-                prefixIcon: const Icon(Icons.edit_note, color: wine),
-              ),
-            ),
-            const SizedBox(height: 4),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: cream,
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: const Row(
-                children: [
-                  Icon(Icons.public, color: wine),
-                  SizedBox(width: 9),
-                  Expanded(
-                    child: Text(
-                      'Paylaşımın, işletmenin Keşfet görünürlüğü ve takip sistemi kurallarına göre ilgili akışlarda gösterilir.',
-                      style: TextStyle(
-                        color: muted,
-                        fontSize: 11,
-                        height: 1.35,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: publishing ? null : publish,
-                icon: const Icon(Icons.send_rounded),
-                label: Text(publishing ? 'Yayınlanıyor…' : 'Paylaşımı Yayınla'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: wine,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                ),
-              ),
-            ),
+                        backgroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 12)),
+                    onPressed: publishing ? null : () => chooseMedia(video),
+                    icon: Icon(
+                        video ? Icons.videocam_outlined : Icons.image_outlined,
+                        size: 20),
+                    label: Text(video ? 'Video' : 'Fotoğraf',
+                        textAlign: TextAlign.center))),
           ],
-        ),
-      ),
-      const SizedBox(height: 14),
-      const Row(
-        children: [
-          Icon(Icons.lightbulb_outline, color: rose, size: 18),
-          SizedBox(width: 7),
+        ]),
+        const SizedBox(height: 22),
+        const Text('AÇIKLAMA',
+            style: TextStyle(
+                fontWeight: FontWeight.w800,
+                letterSpacing: 1.4,
+                color: muted,
+                fontSize: 11)),
+        const SizedBox(height: 8),
+        TextField(
+            enabled: !publishing,
+            controller: caption,
+            minLines: 3,
+            maxLines: 6,
+            maxLength: 500,
+            decoration: const InputDecoration(
+                hintText: 'Uyguladığın işlemi ve kullandığın tekniği anlat…',
+                hintStyle: TextStyle(fontSize: 14, color: muted))),
+        const SizedBox(height: 10),
+        const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(Icons.visibility_outlined, color: wine, size: 19),
+          SizedBox(width: 10),
           Expanded(
-            child: Text(
-              'İpucu: Öncesi/sonrası fotoğrafları ve kullandığın işlemi ekleyerek daha çok kişiye ulaş.',
-              style: TextStyle(color: muted, fontSize: 11),
-            ),
-          ),
-        ],
-      ),
-    ],
-  );
+              child: Text(
+                  'Takipçilerin paylaşımını görebilir. Salonun Keşfet özelliği açıksa paylaşımın orada da görünebilir.',
+                  style: TextStyle(fontSize: 12, height: 1.5, color: muted))),
+        ]),
+        const SizedBox(height: 19),
+        FilledButton.icon(
+            onPressed: publishing ? null : publish,
+            icon: publishing
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.arrow_upward_rounded),
+            label: Text(publishing ? 'Yayınlanıyor…' : 'Yayınla')),
+      ]);
 }

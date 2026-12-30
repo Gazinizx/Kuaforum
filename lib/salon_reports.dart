@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'salon_theme.dart';
+import 'management.dart' show SalonPanel;
 import 'agenda.dart' show DataList, RowData, db, displayDate, rows, states, uid;
 
 Future<List<RowData>> _loadOwned() async {
@@ -33,6 +35,71 @@ Map<String, List<RowData>> _group(Iterable<RowData> records, String field) {
     groups.putIfAbsent(key, () => []).add(row);
   }
   return groups;
+}
+
+class _Summary extends StatelessWidget {
+  const _Summary(this.done, this.customers, this.total);
+  final List<RowData> done;
+  final int customers;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    final ratio = done.length / total;
+    return SalonPanel(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('Tamamlanan hizmetlerin toplamı',
+          style: TextStyle(
+              color: Color(0xFFFFE1CE),
+              fontWeight: FontWeight.w600,
+              fontSize: 13)),
+      const SizedBox(height: 10),
+      FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(_money(done),
+              style: const TextStyle(
+                  fontFamily: 'Bodoni',
+                  fontFamilyFallback: ['Manrope'],
+                  fontSize: 38,
+                  fontWeight: FontWeight.w600,
+                  height: 1.1,
+                  color: Colors.white))),
+      const SizedBox(height: 14),
+      ClipRRect(
+          borderRadius: BorderRadius.circular(5),
+          child: LinearProgressIndicator(
+              semanticsLabel: 'Tamamlanan randevu oranı',
+              value: ratio,
+              minHeight: 5,
+              color: const Color(0xFFF8CCAD),
+              backgroundColor: Colors.white24)),
+      const SizedBox(height: 10),
+      Text('${done.length} işlem • $customers müşteri • $total randevu',
+          style: const TextStyle(color: Colors.white, fontSize: 13)),
+    ]));
+  }
+}
+
+class _StatusLabel extends StatelessWidget {
+  const _StatusLabel(this.status, this.count);
+  final String status;
+  final int count;
+  @override
+  Widget build(BuildContext context) {
+    final color = switch (status) {
+      'confirmed' => const Color(0xFF21634F),
+      'pending' => const Color(0xFF895113),
+      _ => salonWine,
+    };
+    return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(
+            color: color.withValues(alpha: .075),
+            borderRadius: BorderRadius.circular(12)),
+        child: Text('${states[status]} · $count',
+            style: TextStyle(
+                color: color, fontSize: 12, fontWeight: FontWeight.w600)));
+  }
 }
 
 class SalonReports extends StatefulWidget {
@@ -75,18 +142,39 @@ class _SalonReportsState extends State<SalonReports> {
     final groups = _group(done, '${field}_id').values.toList()
       ..sort((a, b) => b.length.compareTo(a.length));
     return Card(
+        clipBehavior: Clip.antiAlias,
         child: ExpansionTile(
-      title: Text(title),
-      subtitle: Text(
-          '${groups.first.first['${field}_name']} • ${groups.first.length} işlem'),
-      children: [
-        for (final group in groups)
-          ListTile(
-            title: Text(group.first['${field}_name']),
-            subtitle: Text('${group.length} işlem • ${_money(group)}'),
-          )
-      ],
-    ));
+            shape: const Border(),
+            collapsedShape: const Border(),
+            leading: Icon(
+                field == 'staff'
+                    ? Icons.people_outline_rounded
+                    : Icons.content_cut_rounded,
+                color: salonWine,
+                size: 21),
+            title: Text(title),
+            subtitle: Text(
+                '${groups.first.first['${field}_name']} • ${groups.first.length} işlem'),
+            children: [
+              for (final group in groups)
+                ListTile(
+                  title: Text(group.first['${field}_name'] ?? 'Belirtilmedi'),
+                  subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text('${group.length} işlem • ${_money(group)}'),
+                        const SizedBox(height: 7),
+                        ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: LinearProgressIndicator(
+                                semanticsLabel: 'İşlemler içindeki payı',
+                                color: salonWine,
+                                backgroundColor: salonRose,
+                                value: group.length / done.length)),
+                      ]),
+                ),
+              const SizedBox(height: 12)
+            ]));
   }
 
   @override
@@ -126,33 +214,45 @@ class _SalonReportsState extends State<SalonReports> {
             .where((entry) =>
                 _lower(entry.value.first['customer_name']).contains(term))
             .toList();
-        final heading = Theme.of(context).textTheme.titleLarge;
+        const heading = TextStyle(
+            fontFamily: 'Bodoni',
+            fontWeight: FontWeight.w600,
+            fontSize: 25,
+            height: 1.15,
+            color: salonInk);
         String day(DateTime t) => '${t.day}.${t.month}.${t.year}';
         return [
           Row(children: [
-            Expanded(child: Text('Salon raporu', style: heading)),
+            const Expanded(child: Text('Genel bakış', style: heading)),
             IconButton(
                 onPressed: refresh,
                 tooltip: 'Yenile',
                 icon: const Icon(Icons.refresh)),
           ]),
           if (names.length > 1)
-            DropdownButton<String>(
-                value: selected ?? '',
-                isExpanded: true,
-                items: [
-                  const DropdownMenuItem(
-                      value: '', child: Text('Tüm salonlar')),
-                  for (final e in names.entries)
-                    DropdownMenuItem(
-                        value: e.key,
-                        child: Text(e.value,
-                            maxLines: 1, overflow: TextOverflow.ellipsis)),
-                ],
-                onChanged: (v) => setState(() => salon = v)),
+            Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: DropdownButtonFormField<String>(
+                    key: ValueKey(selected),
+                    initialValue: selected ?? '',
+                    decoration: const InputDecoration(
+                        prefixIcon: Icon(Icons.storefront_outlined),
+                        labelText: 'Salon'),
+                    isExpanded: true,
+                    items: [
+                      const DropdownMenuItem(
+                          value: '', child: Text('Tüm salonlar')),
+                      for (final e in names.entries)
+                        DropdownMenuItem(
+                            value: e.key,
+                            child: Text(e.value,
+                                maxLines: 1, overflow: TextOverflow.ellipsis)),
+                    ],
+                    onChanged: (v) => setState(() => salon = v))),
           Wrap(spacing: 8, children: [
             for (final period in periods.entries)
               ChoiceChip(
+                showCheckmark: false,
                 label: Text(period.key),
                 selected: range == period.value,
                 onSelected: (v) =>
@@ -176,35 +276,30 @@ class _SalonReportsState extends State<SalonReports> {
               ]),
           const SizedBox(height: 10),
           if (filtered.isEmpty)
-            const Text('Bu dönemde randevu yok.')
+            const SalonEmpty(
+                'Bu dönemde randevu yok.', Icons.calendar_today_outlined,
+                hint: 'Başka bir tarih aralığı seçebilirsin.')
           else ...[
-            Card(
-                color: Theme.of(context).colorScheme.primaryContainer,
-                child: Padding(
-                    padding: const EdgeInsets.all(18),
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('Tamamlanan hizmetlerin toplamı'),
-                          Text(_money(done),
-                              style:
-                                  Theme.of(context).textTheme.headlineMedium),
-                          Text(
-                              '${done.length} işlem • ${customers.length} müşteri • ${filtered.length} randevu'),
-                          const SizedBox(height: 8),
-                          const Text(
-                              'Eski randevularda kayıtlı fiyat yoksa güncel hizmet bedeli kullanılır. Tahsilatlar takip edilmez.'),
-                        ]))),
-            Wrap(spacing: 8, children: [
+            _Summary(done, customers.length, filtered.length),
+            Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Text(
+                    'Eski randevularda kayıtlı fiyat yoksa güncel hizmet bedeli kullanılır. Tahsilatlar takip edilmez.',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        height: 1.45,
+                        color:
+                            Theme.of(context).colorScheme.onSurfaceVariant))),
+            Wrap(spacing: 6, runSpacing: 6, children: [
               for (final status in [
+                'confirmed',
+                'pending',
                 'cancelled',
                 'no_show',
-                'rejected',
-                'pending',
-                'confirmed'
+                'rejected'
               ])
-                Chip(label: Text('${states[status]} · ${count(status)}')),
+                if (count(status) > 0) _StatusLabel(status, count(status)),
             ]),
+            const SizedBox(height: 12),
             if (done.isNotEmpty) ...[
               ranking('En çok yapılan hizmetler', 'service', done),
               ranking('Çalışanlara göre işlemler', 'staff', done),
@@ -227,11 +322,19 @@ class _SalonReportsState extends State<SalonReports> {
                             onPressed: () => setState(search.clear),
                             icon: const Icon(Icons.clear)))),
           if (matches.isEmpty && filtered.isNotEmpty)
-            const ListTile(title: Text('Müşteri bulunamadı.')),
+            const SalonEmpty(
+                'Müşteri bulunamadı.', Icons.person_search_outlined),
           for (final entry in matches)
             Card(
                 key: ValueKey(entry.key),
                 child: ExpansionTile(
+                  shape: const Border(),
+                  collapsedShape: const Border(),
+                  leading: const CircleAvatar(
+                      radius: 17,
+                      backgroundColor: salonRose,
+                      child: Icon(Icons.person_outline_rounded,
+                          color: salonWine, size: 19)),
                   title: Text(entry.value.first['customer_name']),
                   subtitle: Text(
                       '${entry.value.length} randevu • ${_money(entry.value.where((a) => a['status'] == 'completed'))}'),

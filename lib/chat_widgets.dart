@@ -46,7 +46,17 @@ class ChatBubble extends StatelessWidget {
       if (showDay && day.isNotEmpty)
         Padding(
             padding: const EdgeInsets.symmetric(vertical: 16),
-            child: Text(day, style: Theme.of(context).textTheme.labelMedium)),
+            child: Row(children: [
+              const Expanded(child: Divider()),
+              Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Text(day,
+                      style: Theme.of(context)
+                          .textTheme
+                          .labelMedium
+                          ?.copyWith(color: salonWine))),
+              const Expanded(child: Divider())
+            ])),
       Align(
         alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
         child: Container(
@@ -55,7 +65,19 @@ class ChatBubble extends StatelessWidget {
           margin: const EdgeInsets.only(bottom: 7),
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 7),
           decoration: BoxDecoration(
-            color: mine ? salonWine : Colors.white,
+            color: Colors.white,
+            gradient: mine
+                ? const LinearGradient(
+                    colors: [Color(0xff802b48), salonWine],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight)
+                : null,
+            boxShadow: const [
+              BoxShadow(
+                  color: Color(0x0A330F20),
+                  blurRadius: 10,
+                  offset: Offset(0, 3))
+            ],
             borderRadius: BorderRadius.circular(18).copyWith(
               bottomRight: mine ? const Radius.circular(4) : null,
               bottomLeft: mine ? null : const Radius.circular(4),

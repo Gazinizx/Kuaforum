@@ -208,26 +208,117 @@ class SalonRepository {
   }
 }
 
+const _taupe = Color(0xff705b60);
+const _hairline = Color(0xffe9ded8);
+const _gold = Color(0xffd9b789);
+const _display = TextStyle(
+    fontFamily: 'Bodoni',
+    fontWeight: FontWeight.w600,
+    color: salonInk,
+    fontSize: 23,
+    height: 1.2);
+
 Widget _retry(String message, VoidCallback reload) => Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(message, textAlign: TextAlign.center),
-          TextButton.icon(
-            onPressed: reload,
-            icon: const Icon(Icons.refresh),
-            label: const Text('Tekrar dene'),
-          ),
-        ],
+      child: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          SalonEmpty(message, Icons.cloud_off_rounded),
+          OutlinedButton.icon(
+              onPressed: reload,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Tekrar dene')),
+        ]),
       ),
     );
-Widget _title(String text) => Padding(
-      padding: const EdgeInsets.only(top: 16, bottom: 8),
-      child: Text(
-        text,
-        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-      ),
+
+Widget _title(String text, {String? step}) => Padding(
+      padding: const EdgeInsets.only(top: 14, bottom: 8),
+      child: Semantics(
+          header: true,
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (step != null) ...[
+              Text(step,
+                  style: const TextStyle(
+                      color: salonWine,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12,
+                      letterSpacing: 1)),
+              const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 10),
+                  child: SizedBox(width: 18, child: Divider(color: _gold))),
+            ],
+            Flexible(flex: 4, child: Text(text, style: _display)),
+            if (step == null) ...[
+              const SizedBox(width: 14),
+              const Expanded(child: Divider(color: _hairline)),
+            ],
+          ])),
     );
+
+class _SalonMark extends StatelessWidget {
+  const _SalonMark(this.salon);
+  final _Row salon;
+  @override
+  Widget build(BuildContext context) {
+    final logo = salon['logo_url'] as String?;
+    final name = salon['name'].toString().trim();
+    final letter = ExcludeSemantics(
+        child: Center(
+            child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                    name.isEmpty
+                        ? 'K'
+                        : name.characters.first
+                            .replaceAll('i', 'İ')
+                            .toUpperCase(),
+                    style: _display.copyWith(fontSize: 26, color: _accent)))));
+    return Container(
+      width: 52,
+      height: 52,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xfff8eee7), _blush])),
+      child: logo == null || logo.isEmpty
+          ? letter
+          : Image.network(logo,
+              fit: BoxFit.cover, errorBuilder: (_, __, ___) => letter),
+    );
+  }
+}
+
+class _Availability extends StatelessWidget {
+  const _Availability(this.salon, this.now);
+  final _Row salon;
+  final DateTime now;
+  @override
+  Widget build(BuildContext context) {
+    final closed = salon['is_temporarily_closed'] == true;
+    final open = salonOpenAt(salon, now);
+    if (!closed && (salon['salon_hours'] as List? ?? []).isEmpty)
+      return const SizedBox.shrink();
+    final color = open ? const Color(0xff23644e) : _taupe;
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Row(children: [
+        Icon(Icons.circle, size: 7, color: color),
+        const SizedBox(width: 6),
+        Flexible(
+            child: Text(
+                closed
+                    ? 'Geçici olarak kapalı'
+                    : open
+                        ? 'Açık'
+                        : 'Şu an kapalı',
+                style: TextStyle(
+                    fontWeight: FontWeight.w600, fontSize: 12, color: color))),
+      ]),
+    );
+  }
+}
 
 class SalonSearch extends StatefulWidget {
   const SalonSearch({
@@ -324,90 +415,89 @@ class _SalonSearchState extends State<SalonSearch> {
   }
 
   Widget _card(_Row salon, List<_Row> services, DateTime now) {
-    final open = salonOpenAt(salon, now);
     final id = salon['id'] as String;
-    final closed = salon['is_temporarily_closed'] == true;
-    final logo = salon['logo_url'] as String?;
     final liked = _favorites.contains(id);
-    final name = salon['name'].toString().trim();
-    final icon = ExcludeSemantics(
-        child: Text(name.isEmpty ? '♡' : name.characters.first.toUpperCase(),
-            style: const TextStyle(
-                fontSize: 23, fontWeight: FontWeight.w600, color: _accent)));
     return Card(
-      color: Colors.white,
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: const BorderSide(color: Color(0xffebdade))),
       clipBehavior: Clip.antiAlias,
-      margin: const EdgeInsets.only(bottom: 10),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        leading: Tooltip(
-            message: open ? 'Şu an açık' : name,
-            child: Badge(
-                alignment: Alignment.bottomRight,
-                isLabelVisible: open,
-                smallSize: 11,
-                backgroundColor: const Color(0xff216343),
-                child: CircleAvatar(
-                  backgroundColor: _blush,
-                  child: logo == null || logo.isEmpty
-                      ? icon
-                      : ClipOval(
-                          child: Image.network(
-                            logo,
-                            width: 40,
-                            height: 40,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => icon,
-                          ),
-                        ),
-                ))),
-        title: Text(
-          salon['name'],
-          style: const TextStyle(
-              fontWeight: FontWeight.w700, fontSize: 17, color: salonInk),
-        ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if ((salon['address'] ?? '').isNotEmpty)
-              Text(salon['address'],
-                  style:
-                      const TextStyle(fontSize: 13, color: Color(0xff765963))),
-            const SizedBox(height: 6),
-            if (closed)
-              const Text(
-                'Geçici olarak kapalı',
-                style: TextStyle(color: _accent),
-              )
-            else if (services.isNotEmpty)
-              Text(
-                '${services.length} hizmet • En düşük ${_price(services.first['price'])}',
-                style: const TextStyle(
-                    color: _accent, fontWeight: FontWeight.w600, fontSize: 13),
-              )
-            else
-              const Text('Henüz hizmet eklenmedi'),
-          ],
-        ),
-        trailing: IconButton(
-          tooltip: liked ? 'Favorilerden çıkar' : 'Favorilere ekle',
-          onPressed: _saving.contains(id) ? null : () => _toggle(id),
-          icon: Icon(
-            liked ? Icons.favorite : Icons.favorite_border,
-            color: _accent,
-          ),
-        ),
+      margin: const EdgeInsets.only(bottom: 12),
+      child: InkWell(
         onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) =>
-                SalonDetail(businessId: id, repository: widget.repository),
-          ),
-        ),
+            context,
+            MaterialPageRoute(
+                builder: (_) => SalonDetail(
+                    businessId: id, repository: widget.repository))),
+        child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 14, 10, 12),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                _SalonMark(salon),
+                const SizedBox(width: 12),
+                Expanded(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                      Text(salon['name'],
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 17,
+                              color: salonInk,
+                              letterSpacing: -.3)),
+                      if ((salon['address'] ?? '').isNotEmpty)
+                        Text(salon['address'],
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style:
+                                const TextStyle(fontSize: 13, color: _taupe)),
+                      _Availability(salon, now),
+                    ])),
+                IconButton(
+                    tooltip: liked ? 'Favorilerden çıkar' : 'Favorilere ekle',
+                    onPressed: _saving.contains(id) ? null : () => _toggle(id),
+                    icon: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 160),
+                        child: _saving.contains(id)
+                            ? const SizedBox.square(
+                                dimension: 18,
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2))
+                            : Icon(
+                                liked
+                                    ? Icons.favorite_rounded
+                                    : Icons.favorite_border_rounded,
+                                key: ValueKey(liked),
+                                size: 23,
+                                color: liked ? _accent : _taupe))),
+              ]),
+              const Divider(height: 22, color: _hairline),
+              Row(children: [
+                Expanded(
+                    child: services.isEmpty
+                        ? const Text('Henüz hizmet eklenmedi',
+                            style: TextStyle(color: _taupe, fontSize: 13))
+                        : Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                                Text('${services.length} hizmet',
+                                    style: const TextStyle(
+                                        fontSize: 13, color: _taupe)),
+                                const Icon(Icons.circle,
+                                    size: 3, color: _taupe),
+                                Text(
+                                    'En düşük ${_price(services.first['price'])}',
+                                    style: const TextStyle(
+                                        color: _accent,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 13)),
+                              ])),
+                const Padding(
+                    padding: EdgeInsets.only(right: 10),
+                    child: Icon(Icons.arrow_forward_rounded,
+                        color: _accent, size: 19)),
+              ]),
+            ])),
       ),
     );
   }
@@ -453,83 +543,113 @@ class _SalonSearchState extends State<SalonSearch> {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const SalonHeading(
-                        'Salonunu bul', Icons.content_cut_rounded),
-                    const SizedBox(height: 12),
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOut,
+                      child: _search.text.isEmpty
+                          ? const Padding(
+                              padding: EdgeInsets.only(bottom: 12),
+                              child: SalonCover(title: 'Salonunu bul'))
+                          : const SizedBox(width: double.infinity),
+                    ),
                     TextFormField(
                       controller: _search,
                       onChanged: (_) => setState(() {}),
                       textInputAction: TextInputAction.search,
                       decoration: InputDecoration(
-                        hintText: 'Salon, semt veya hizmet ara',
+                        hintText: 'Salon, semt veya hizmet',
+                        hintStyle: const TextStyle(
+                            fontSize: 14, color: Color(0xff705962)),
                         suffixIcon: _search.text.isEmpty
                             ? null
                             : IconButton(
                                 tooltip: 'Aramayı temizle',
                                 icon: const Icon(Icons.clear),
                                 onPressed: () => setState(_search.clear)),
-                        prefixIcon: const Icon(Icons.search),
-                        filled: true,
-                        fillColor: Colors.white,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(18),
-                          borderSide: BorderSide.none,
-                        ),
+                        prefixIcon: const Icon(Icons.search_rounded),
                       ),
                     ),
                     const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        FilterChip(
-                          label: const Text('Favorilerim'),
-                          selected: _onlyFavorites,
-                          onSelected: (v) => setState(() => _onlyFavorites = v),
-                        ),
-                        FilterChip(
-                            label: const Text('Şu an açık'),
-                            selected: _openOnly,
-                            onSelected: (v) {
-                              setState(() => _openOnly = v);
-                            }),
-                        PopupMenuButton<_Sort>(
-                            initialValue: _sort,
-                            onSelected: (v) => setState(() => _sort = v),
-                            itemBuilder: (_) => [
-                                  for (final s in _Sort.values)
-                                    PopupMenuItem(
-                                        value: s, child: Text(s.label))
-                                ],
-                            child: Chip(
-                                avatar: const Icon(Icons.sort, size: 18),
-                                label: Text(_sort == _Sort.name
-                                    ? 'Sırala'
-                                    : _sort.label))),
-                        PopupMenuButton<int>(
-                          onSelected: (v) =>
-                              setState(() => _budget = v == 0 ? null : v),
-                          itemBuilder: (_) => [
-                            for (final value in [0, 500, 1000, 2000, 5000])
-                              PopupMenuItem(
-                                value: value,
-                                child: Text(
-                                  value == 0
-                                      ? 'Sınır yok'
-                                      : 'En fazla ${_price(value)}',
+                    ChipTheme(
+                        data: ChipTheme.of(context).copyWith(
+                            labelStyle: const TextStyle(
+                                fontFamily: 'Manrope',
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: salonInk),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 4, vertical: 6),
+                            labelPadding:
+                                const EdgeInsets.symmetric(horizontal: 3)),
+                        child: Wrap(
+                          spacing: 6,
+                          children: [
+                            FilterChip(
+                              avatar: MediaQuery.sizeOf(context).width < 360
+                                  ? null
+                                  : const Icon(Icons.favorite_border_rounded,
+                                      size: 16),
+                              showCheckmark: false,
+                              label: const Text('Favorilerim'),
+                              selected: _onlyFavorites,
+                              onSelected: (v) =>
+                                  setState(() => _onlyFavorites = v),
+                            ),
+                            FilterChip(
+                                avatar: MediaQuery.sizeOf(context).width < 360
+                                    ? null
+                                    : const Icon(Icons.schedule_outlined,
+                                        size: 16),
+                                showCheckmark: false,
+                                label: const Text('Şu an açık'),
+                                selected: _openOnly,
+                                onSelected: (v) {
+                                  setState(() => _openOnly = v);
+                                }),
+                            PopupMenuButton<_Sort>(
+                                tooltip: 'Sıralamayı değiştir',
+                                initialValue: _sort,
+                                position: PopupMenuPosition.under,
+                                onSelected: (v) => setState(() => _sort = v),
+                                itemBuilder: (_) => [
+                                      for (final s in _Sort.values)
+                                        PopupMenuItem(
+                                            value: s, child: Text(s.label))
+                                    ],
+                                child: Chip(
+                                    avatar: const Icon(Icons.sort, size: 16),
+                                    label: Text(_sort == _Sort.name
+                                        ? 'Sırala'
+                                        : _sort.label))),
+                            PopupMenuButton<int>(
+                              tooltip: 'Bütçeyi seç',
+                              initialValue: _budget?.toInt() ?? 0,
+                              position: PopupMenuPosition.under,
+                              onSelected: (v) =>
+                                  setState(() => _budget = v == 0 ? null : v),
+                              itemBuilder: (_) => [
+                                for (final value in [0, 500, 1000, 2000, 5000])
+                                  PopupMenuItem(
+                                    value: value,
+                                    child: Text(
+                                      value == 0
+                                          ? 'Sınır yok'
+                                          : 'En fazla ${_price(value)}',
+                                    ),
+                                  ),
+                              ],
+                              child: Chip(
+                                avatar:
+                                    const Icon(Icons.tune_rounded, size: 16),
+                                label: Text(
+                                  _budget == null
+                                      ? 'Bütçe'
+                                      : 'En fazla ${_price(_budget!)}',
                                 ),
                               ),
-                          ],
-                          child: Chip(
-                            avatar: const Icon(Icons.tune, size: 18),
-                            label: Text(
-                              _budget == null
-                                  ? 'Bütçe'
-                                  : 'En fazla ${_price(_budget!)}',
                             ),
-                          ),
-                        ),
-                      ],
-                    ),
+                          ],
+                        )),
                     if (_search.text.isNotEmpty ||
                         _openOnly ||
                         _onlyFavorites ||
@@ -688,24 +808,41 @@ class _SalonDetailState extends State<SalonDetail> {
       context: context,
       builder: (ctx) => AlertDialog(
         scrollable: true,
-        title: const Text('Randevu bilgileri'),
+        title: const Text('Randevu bilgileri', style: _display),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(info.salon['name'],
                 style: Theme.of(ctx).textTheme.titleMedium),
-            Text("${service['name']} • ${staff['name']}"),
-            const Divider(height: 24),
-            Text('${_date(_day)} ${_day.year}',
-                style: const TextStyle(fontWeight: FontWeight.w600)),
-            Text(
-                '${salonSlotLabel(start)} – ${salonSlotLabel(start.add(Duration(minutes: service['minutes'])))} (TSİ)'),
-            const SizedBox(height: 8),
-            Text("${service['minutes']} dk • ${_price(service['price'])}",
-                style: const TextStyle(
-                    color: salonWine, fontWeight: FontWeight.bold)),
-            const Divider(height: 24),
+            const SizedBox(height: 6),
+            Text("${service['name']} • ${staff['name']}",
+                style: const TextStyle(color: _taupe)),
+            const SizedBox(height: 14),
+            Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                    color: const Color(0xfffaf3ef),
+                    borderRadius: BorderRadius.circular(16)),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('${_date(_day)} ${_day.year}',
+                          style: const TextStyle(fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 4),
+                      Text(
+                          '${salonSlotLabel(start)} – ${salonSlotLabel(start.add(Duration(minutes: service['minutes'])))} (TSİ)'),
+                      const Divider(height: 22, color: _hairline),
+                      Wrap(spacing: 16, runSpacing: 4, children: [
+                        Text("${service['minutes']} dk",
+                            style: const TextStyle(color: _taupe)),
+                        Text(_price(service['price']),
+                            style: const TextStyle(
+                                color: salonWine, fontWeight: FontWeight.w800)),
+                      ]),
+                    ])),
+            const SizedBox(height: 14),
             const Text('Randevunun durumunu takvimden takip edebilirsin.',
                 style: TextStyle(fontSize: 14)),
           ],
@@ -769,15 +906,30 @@ class _SalonDetailState extends State<SalonDetail> {
     String time(int t) =>
         "${(t ~/ 60).toString().padLeft(2, '0')}:${(t % 60).toString().padLeft(2, '0')}";
     return ExpansionTile(
-      tilePadding: EdgeInsets.zero,
-      title: const Text('Çalışma saatleri'),
+      tilePadding: const EdgeInsets.symmetric(horizontal: 4),
+      leading: const Icon(Icons.schedule_rounded, size: 21, color: _accent),
+      title: const Text('Çalışma saatleri',
+          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+      childrenPadding: const EdgeInsets.only(bottom: 10),
       children: [
         if (hours.isEmpty) const Text('Henüz çalışma saati eklenmedi.'),
         for (final row in hours)
-          ListTile(
-            dense: true,
-            title: Text(_weekdays[(row['weekday'] as int) - 1]),
-            trailing: Text("${time(row['opens'])} – ${time(row['closes'])}"),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+                color: row['weekday'] == _today.weekday
+                    ? _blush
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(10)),
+            width: double.infinity,
+            child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 12,
+                children: [
+                  Text(_weekdays[(row['weekday'] as int) - 1],
+                      style: const TextStyle(fontWeight: FontWeight.bold)),
+                  Text("${time(row['opens'])} – ${time(row['closes'])}"),
+                ]),
           ),
       ],
     );
@@ -838,9 +990,9 @@ class _SalonDetailState extends State<SalonDetail> {
           if (snapshot.hasError)
             return _retry('Saatler alınamadı.', () => _update(info.staff));
           if (snapshot.requireData.isEmpty)
-            return const Text(
-              'Bu gün için uygun saat yok. Başka bir gün seçebilirsin.',
-            );
+            return const SalonEmpty(
+                'Bu gün için uygun saat yok.', Icons.event_busy_rounded,
+                hint: 'Başka bir gün seçebilirsin.');
           return Wrap(
             spacing: 8,
             runSpacing: 4,
@@ -858,15 +1010,27 @@ class _SalonDetailState extends State<SalonDetail> {
   List<Widget> _booking(SalonInfo info) {
     final services = _services(info.salon);
     if (info.salon['is_temporarily_closed'] == true)
-      return [const Text('Salon geçici olarak kapalı.')];
+      return [
+        const SalonEmpty(
+            'Salon geçici olarak kapalı.', Icons.storefront_outlined)
+      ];
     if (services.isEmpty || info.staff.isEmpty)
-      return [const Text('Bu salon henüz randevu almıyor.')];
+      return [
+        const SalonEmpty(
+            'Bu salon henüz randevu almıyor.', Icons.calendar_month_outlined)
+      ];
     return [
-      _title('Hizmet seç'),
+      _title('Hizmet seç', step: '01'),
       for (final s in services)
         Card(
           elevation: 0,
-          color: s == _service ? _blush : Colors.white,
+          color: s == _service ? const Color(0xfffcf2f2) : Colors.white,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(
+                  color: s == _service ? _accent : _hairline,
+                  width: s == _service ? 1.4 : 1)),
+          clipBehavior: Clip.antiAlias,
           child: ListTile(
             onTap: () => _update(info.staff, service: s),
             selected: s == _service,
@@ -880,15 +1044,17 @@ class _SalonDetailState extends State<SalonDetail> {
             ]),
             leading: Icon(
               s == _service ? Icons.check_circle : Icons.radio_button_off,
+              color: s == _service ? _accent : const Color(0xffa48e8f),
             ),
           ),
         ),
-      _title('Uzman seç'),
+      _title('Uzman seç', step: '02'),
       Wrap(
         spacing: 6,
         children: [
           for (final person in info.staff.where(_eligible))
             ChoiceChip(
+              avatar: const Icon(Icons.person_outline_rounded, size: 18),
               label: Text(person['name']),
               selected: person['id'] == _staffId,
               onSelected: (_) => _update(info.staff, staffId: person['id']),
@@ -906,8 +1072,7 @@ class _SalonDetailState extends State<SalonDetail> {
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              const Text('Gün seç',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              _title('Gün seç', step: '03'),
               TextButton.icon(
                 icon: const Icon(Icons.calendar_month_outlined, size: 20),
                 label: const Text('Takvimden seç'),
@@ -969,7 +1134,7 @@ class _SalonDetailState extends State<SalonDetail> {
                           gradient: const LinearGradient(
                               begin: Alignment.topLeft,
                               end: Alignment.bottomRight,
-                              colors: [Color(0xff50192e), Color(0xff912e49)])),
+                              colors: [Color(0xff391422), salonWine])),
                       padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
                       child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -977,21 +1142,26 @@ class _SalonDetailState extends State<SalonDetail> {
                             Semantics(
                                 header: true,
                                 child: Text(info.salon['name'],
-                                    style: const TextStyle(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 23,
-                                        letterSpacing: -.5))),
+                                    style: _display.copyWith(
+                                        color: Colors.white, fontSize: 30))),
+                            const SizedBox(height: 6),
                             if (info.salon['address'] != null)
                               Text(info.salon['address'],
                                   style: const TextStyle(
                                       color: Color(0xffffe8ed))),
+                            if (average != null) const SizedBox(height: 6),
                             if (average != null)
-                              Text(
-                                  '★ ${average.toStringAsFixed(1)} • ${reviews.length} değerlendirme',
-                                  style: const TextStyle(
-                                      color: Color(0xffffe3b3),
-                                      fontWeight: FontWeight.w600)),
+                              Row(children: [
+                                const Icon(Icons.star_rounded,
+                                    color: Color(0xffffe3b3), size: 18),
+                                const SizedBox(width: 5),
+                                Flexible(
+                                    child: Text(
+                                        '${average.toStringAsFixed(1).replaceAll('.', ',')} • ${reviews.length} değerlendirme',
+                                        style: const TextStyle(
+                                            color: Color(0xffffe3b3),
+                                            fontWeight: FontWeight.w600)))
+                              ]),
                             const SizedBox(height: 10),
                             FilledButton.icon(
                                 style: FilledButton.styleFrom(
@@ -1011,18 +1181,37 @@ class _SalonDetailState extends State<SalonDetail> {
                   _schedule(info),
                   ..._booking(info),
                   _title('Müşteri yorumları'),
-                  if (reviews.isEmpty) const Text('Henüz değerlendirme yok.'),
+                  if (reviews.isEmpty)
+                    const SalonEmpty(
+                        'Henüz değerlendirme yok.', Icons.reviews_outlined),
                   for (final r in reviews)
                     Card(
-                      color: Colors.white,
-                      elevation: 0,
-                      child: ListTile(
-                        title:
-                            Text("${r['service_name']} • ${r['staff_name']}"),
-                        subtitle: Text(r['comment'] ?? ''),
-                        trailing: Text("★ ${r['rating']}"),
-                      ),
-                    ),
+                        child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(children: [
+                                    Expanded(
+                                        child: Text(
+                                            "${r['service_name']} • ${r['staff_name']}",
+                                            style: const TextStyle(
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.w700))),
+                                    const SizedBox(width: 8),
+                                    const Icon(Icons.star_rounded,
+                                        size: 19, color: Color(0xffa46c22)),
+                                    Text("${r['rating']}",
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.bold)),
+                                  ]),
+                                  if ((r['comment'] ?? '').isNotEmpty) ...[
+                                    const SizedBox(height: 10),
+                                    Text(r['comment'],
+                                        style: const TextStyle(
+                                            color: _taupe, height: 1.5)),
+                                  ],
+                                ]))),
                 ],
               ),
             );
@@ -1071,6 +1260,7 @@ class _PortfolioState extends State<_Portfolio> {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Row(children: [
                   ChoiceChip(
+                      avatar: const Icon(Icons.collections_outlined, size: 17),
                       label: const Text('Tüm salon'),
                       selected: _selected == null,
                       onSelected: (_) => _select(null)),
@@ -1098,7 +1288,7 @@ class _PortfolioState extends State<_Portfolio> {
                                 Icons.collections_outlined));
                       return ListView.builder(
                           key: ValueKey(_selected),
-                          padding: const EdgeInsets.all(12),
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
                           itemCount: posts.length,
                           itemBuilder: (_, index) {
                             final post = posts[index];
@@ -1116,21 +1306,64 @@ class _PortfolioState extends State<_Portfolio> {
                                   else if (post.isVideo)
                                     InlineFeedVideo(url: post.mediaUrl)
                                   else
-                                    Image.network(post.mediaUrl,
-                                        width: double.infinity,
-                                        height: 285,
-                                        fit: BoxFit.contain,
-                                        errorBuilder: (_, __, ___) =>
-                                            const SizedBox(
-                                                height: 100,
-                                                child: Center(
-                                                    child: Text(
-                                                        'Görsel yüklenemedi.')))),
+                                    SalonPhoto(post),
                                   ListTile(
-                                      title: Text(post.authorName),
+                                      title: Text(post.authorName,
+                                          style: const TextStyle(
+                                              fontWeight: FontWeight.w700)),
                                       subtitle: Text(post.caption))
                                 ]));
                           });
                     })),
+          ])));
+}
+
+class SalonPhoto extends StatelessWidget {
+  const SalonPhoto(this.post);
+  final KuaforumFeedPost post;
+
+  Widget image(BoxFit fit) => Image.network(post.mediaUrl,
+      fit: fit,
+      frameBuilder: (_, child, frame, sync) => sync || frame != null
+          ? child
+          : const Center(child: CircularProgressIndicator()),
+      errorBuilder: (_, __, ___) => const Center(
+          child: Text('Görsel yüklenemedi.',
+              style: TextStyle(color: Colors.white))));
+
+  @override
+  Widget build(BuildContext context) => AspectRatio(
+      aspectRatio: 4 / 5,
+      child: ColoredBox(
+          color: salonInk,
+          child: Stack(fit: StackFit.expand, children: [
+            image(BoxFit.cover),
+            Positioned(
+                bottom: 10,
+                right: 10,
+                child: IconButton.filled(
+                    style: IconButton.styleFrom(
+                        backgroundColor: Colors.black54,
+                        foregroundColor: Colors.white),
+                    tooltip: 'Görseli büyüt',
+                    icon: const Icon(Icons.open_in_full_rounded, size: 20),
+                    onPressed: () => showDialog<void>(
+                        context: context,
+                        builder: (c) => Dialog.fullscreen(
+                            backgroundColor: Colors.black,
+                            child: Stack(fit: StackFit.expand, children: [
+                              InteractiveViewer(
+                                  maxScale: 5, child: image(BoxFit.contain)),
+                              SafeArea(
+                                  child: Align(
+                                      alignment: Alignment.topRight,
+                                      child: IconButton.filled(
+                                          tooltip: 'Kapat',
+                                          style: IconButton.styleFrom(
+                                              backgroundColor: Colors.black54,
+                                              foregroundColor: Colors.white),
+                                          icon: const Icon(Icons.close),
+                                          onPressed: () => Navigator.pop(c)))),
+                            ]))))),
           ])));
 }

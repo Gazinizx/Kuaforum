@@ -1,4 +1,5 @@
 import 'salon_hours.dart';
+import 'salon_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -29,6 +30,140 @@ String _date(DateTime d) => '${_two(d.day)}.${_two(d.month)}.${d.year}';
 String _stamp(String iso) {
   final d = DateTime.parse(iso).toUtc().add(_istanbulOffset);
   return '${_date(d)} ${_clock(d.hour * 60 + d.minute)}';
+}
+
+/// A fine fan of curves behind the salon name, independent of text scale.
+class _SilkLines extends CustomPainter {
+  const _SilkLines();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final brush = Paint()
+      ..color = const Color(0x33FFDEC0)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = .8;
+    for (int step = 0; step < 16; step++) {
+      final t = step / 15;
+      final path = Path()
+        ..moveTo(size.width * (.38 + .4 * t), size.height)
+        ..cubicTo(
+            size.width * .93,
+            size.height * (.9 - .5 * t),
+            size.width * (.55 + .41 * t),
+            size.height * (.21 + .33 * t),
+            size.width,
+            size.height * (.01 + .33 * t));
+      canvas.drawPath(path, brush);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SilkLines oldDelegate) => false;
+}
+
+class SalonPanel extends StatelessWidget {
+  const SalonPanel({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF351721), salonWine]),
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: ClipRRect(
+            borderRadius: BorderRadius.circular(24),
+            child: CustomPaint(
+                painter: const _SilkLines(),
+                child:
+                    Padding(padding: const EdgeInsets.all(20), child: child))),
+      );
+}
+
+class _SectionMark extends StatelessWidget {
+  const _SectionMark(this.icon);
+  final IconData icon;
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+      decoration: BoxDecoration(
+          color: salonRose, borderRadius: BorderRadius.circular(13)),
+      child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Icon(icon, size: 20, color: salonWine)));
+}
+
+class _Section extends StatelessWidget {
+  const _Section(
+      {required super.key,
+      required this.icon,
+      required this.title,
+      this.subtitle,
+      this.initiallyExpanded = false,
+      required this.children});
+  final IconData icon;
+  final Widget title;
+  final Widget? subtitle;
+  final bool initiallyExpanded;
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) => Card(
+      clipBehavior: Clip.antiAlias,
+      child: ExpansionTile(
+          key: key,
+          tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          initiallyExpanded: initiallyExpanded,
+          shape: const Border(),
+          collapsedShape: const Border(),
+          leading: _SectionMark(icon),
+          title: title,
+          subtitle: subtitle,
+          children: [
+            const Divider(height: 1, indent: 16, endIndent: 16),
+            ...children,
+            const SizedBox(height: 8),
+          ]));
+}
+
+class _EditorTitle extends StatelessWidget {
+  const _EditorTitle(this.icon, this.title);
+  final IconData icon;
+  final String title;
+  @override
+  Widget build(BuildContext context) => Row(children: [
+        _SectionMark(icon),
+        const SizedBox(width: 12),
+        Expanded(
+            child: Text(title,
+                style: const TextStyle(
+                    color: salonInk,
+                    fontFamily: 'Bodoni',
+                    fontSize: 23,
+                    fontWeight: FontWeight.w600,
+                    height: 1.15)))
+      ]);
+}
+
+class _Note extends StatelessWidget {
+  const _Note(this.text);
+  final String text;
+  @override
+  Widget build(BuildContext context) => Container(
+      decoration: BoxDecoration(
+          color: salonRose.withValues(alpha: .49),
+          borderRadius: BorderRadius.circular(14)),
+      padding: const EdgeInsets.all(12),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Icon(Icons.info_outline_rounded, size: 17, color: salonWine),
+        const SizedBox(width: 9),
+        Expanded(
+            child: Text(text,
+                style: Theme.of(context)
+                    .textTheme
+                    .bodySmall
+                    ?.copyWith(height: 1.5, color: salonInk)))
+      ]));
 }
 
 class SalonManagement extends StatefulWidget {
@@ -150,7 +285,8 @@ class _SalonManagementState extends State<SalonManagement> {
       await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: Text(title),
+          scrollable: true,
+          title: _EditorTitle(Icons.help_outline_rounded, title),
           content: Text(body),
           actions: [
             TextButton(
@@ -297,26 +433,26 @@ class _SalonManagementState extends State<SalonManagement> {
           if (snapshot.connectionState != ConnectionState.done)
             return const Center(child: CircularProgressIndicator());
           final data = snapshot.data;
-          if (data == null)
+          if (data == null) {
             return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      snapshot.hasError
-                          ? 'Salon bilgileri alınamadı.'
-                          : widget.employee
-                              ? 'Etkin bir salon bağlantınız yok.'
-                              : 'Yönetim için onaylanmış bir salon gerekiyor.',
-                      textAlign: TextAlign.center,
-                    ),
-                    TextButton(onPressed: refresh, child: const Text('Yenile')),
-                  ],
-                ),
-              ),
-            );
+                child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      SalonEmpty(
+                          snapshot.hasError
+                              ? 'Salon bilgileri alınamadı.'
+                              : widget.employee
+                                  ? 'Etkin bir salon bağlantınız yok.'
+                                  : 'Yönetim için onaylanmış bir salon gerekiyor.',
+                          snapshot.hasError
+                              ? Icons.cloud_off_outlined
+                              : Icons.storefront_outlined),
+                      OutlinedButton.icon(
+                          onPressed: refresh,
+                          icon: const Icon(Icons.refresh_rounded),
+                          label: const Text('Yenile')),
+                    ])));
+          }
           final id = data.salon['id'] as String;
           final closed = data.salon['is_temporarily_closed'] == true;
           return Stack(
@@ -330,40 +466,80 @@ class _SalonManagementState extends State<SalonManagement> {
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.fromLTRB(16, 10, 16, 36),
                     children: [
-                      if (data.salons.length == 1)
-                        Text(
-                          data.salon['name'],
-                          style: Theme.of(context).textTheme.headlineSmall,
-                        )
-                      else
-                        DropdownButton<String>(
-                          isExpanded: true,
-                          value: id,
-                          items: [
-                            for (final s in data.salons)
-                              DropdownMenuItem(
-                                value: s['id'] as String,
-                                child: Text(s['name'],
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis),
-                              ),
-                          ],
-                          onChanged: (v) {
-                            selected = v;
-                            refresh();
-                          },
-                        ),
-                      ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: const Icon(Icons.location_on_outlined),
-                          title: Text(
-                              data.salon['address'] ?? 'Adres belirtilmedi'),
-                          trailing: widget.employee
-                              ? null
-                              : IconButton(
-                                  tooltip: 'Salon bilgilerini düzenle',
-                                  icon: const Icon(Icons.edit_outlined),
-                                  onPressed: () => editDetails(data.salon))),
+                      if (data.salons.length > 1)
+                        Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: DropdownButtonFormField<String>(
+                              decoration: const InputDecoration(
+                                  labelText: 'Salon seç',
+                                  prefixIcon: Icon(Icons.storefront_outlined)),
+                              key: ValueKey(id),
+                              isExpanded: true,
+                              initialValue: id,
+                              items: [
+                                for (final s in data.salons)
+                                  DropdownMenuItem(
+                                      value: s['id'] as String,
+                                      child: Text(s['name'],
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis)),
+                              ],
+                              onChanged: (v) {
+                                selected = v;
+                                refresh();
+                              },
+                            )),
+                      SalonPanel(
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                            Row(children: [
+                              Expanded(
+                                  child: Text(
+                                      widget.employee
+                                          ? 'ÇALIŞTIĞIM SALON'
+                                          : 'SALON YÖNETİMİ',
+                                      style: const TextStyle(
+                                          color: Color(0xFFF7D9C6),
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                          letterSpacing: 1.5))),
+                              if (!widget.employee)
+                                IconButton(
+                                    tooltip: 'Salon bilgilerini düzenle',
+                                    style: IconButton.styleFrom(
+                                        backgroundColor: Colors.white12,
+                                        foregroundColor: Colors.white),
+                                    icon: const Icon(Icons.edit_outlined,
+                                        size: 19),
+                                    onPressed: () => editDetails(data.salon)),
+                            ]),
+                            const SizedBox(height: 6),
+                            Text(data.salon['name'],
+                                style: const TextStyle(
+                                    fontFamily: 'Bodoni',
+                                    color: Colors.white,
+                                    fontSize: 30,
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.16)),
+                            const SizedBox(height: 10),
+                            Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Icon(Icons.place_outlined,
+                                      color: Color(0xFFF9E4E7), size: 17),
+                                  const SizedBox(width: 5),
+                                  Expanded(
+                                      child: Text(
+                                          data.salon['address'] ??
+                                              'Adres belirtilmedi',
+                                          style: const TextStyle(
+                                              color: Color(0xFFFFF4EF),
+                                              height: 1.35,
+                                              fontSize: 13))),
+                                ])
+                          ])),
+                      const SizedBox(height: 10),
                       if (!widget.employee)
                         Card(
                           child: SwitchListTile(
@@ -382,152 +558,185 @@ class _SalonManagementState extends State<SalonManagement> {
                               data.hours.isEmpty))
                         const Padding(
                           padding: EdgeInsets.symmetric(vertical: 12),
-                          child: Text(
+                          child: _Note(
                             'Randevu alabilmek için en az bir hizmeti etkinleştirin ve çalışma saatlerinizi girin.',
                           ),
                         ),
-                      Card(
-                        child: ExpansionTile(
-                          initiallyExpanded: !widget.employee,
-                          key: const PageStorageKey('content_cut'),
-                          leading: const Icon(Icons.content_cut),
-                          title: const Text('Hizmetler'),
-                          subtitle: Text(
-                              '${data.services.where((s) => s['active'] == true).length} etkin hizmet'),
-                          children: [
-                            if (!widget.employee)
-                              TextButton.icon(
-                                onPressed: () => editService(id, data.team),
-                                icon: const Icon(Icons.add),
-                                label: const Text('Hizmet ekle'),
-                              ),
-                            if (data.services.isEmpty)
-                              const ListTile(title: Text('Henüz hizmet yok.')),
-                            for (final service in data.services)
-                              ListTile(
-                                title: Text(service['name']),
-                                subtitle: Text(
-                                  '${service['minutes']} dk • ${(service['price'] as num).toStringAsFixed(2).replaceAll('.', ',')} ₺${service['active'] == true ? '' : ' • Pasif'}',
-                                ),
-                                trailing: widget.employee
-                                    ? null
-                                    : const Icon(Icons.edit_outlined),
-                                onTap: widget.employee
-                                    ? null
-                                    : () => editService(id, data.team, service),
-                              ),
-                          ],
-                        ),
-                      ),
-                      Card(
-                        child: ExpansionTile(
-                          key: const PageStorageKey('schedule'),
-                          leading: const Icon(Icons.schedule),
-                          title: const Text('Çalışma saatleri'),
-                          subtitle: Text(
-                              '${data.hours.length} gün açık • Türkiye saati'),
-                          children: [
-                            for (int day = 1; day <= 7; day++)
-                              ListTile(
-                                title: Text(_days[day - 1]),
-                                subtitle: Text(
-                                  data.hours[day] == null
-                                      ? 'Kapalı'
-                                      : '${_clock(data.hours[day]!['opens'])} – ${_clock(data.hours[day]!['closes'])}',
-                                ),
-                                trailing: widget.employee
-                                    ? null
-                                    : const Icon(Icons.edit_outlined),
-                                onTap: widget.employee
-                                    ? null
-                                    : () => editHours(id, day, data.hours[day]),
-                              ),
-                          ],
-                        ),
-                      ),
-                      Card(
-                        child: ExpansionTile(
-                          initiallyExpanded: widget.employee,
-                          key: const PageStorageKey('event_busy'),
-                          leading: const Icon(Icons.event_busy),
-                          title: Text(
-                            widget.employee ? 'İzinlerim' : 'İzin ve mola',
-                          ),
-                          subtitle: data.leave
-                                  .any((l) => l['status'] == 'pending')
-                              ? Text(
-                                  '${data.leave.where((l) => l['status'] == 'pending').length} talep onay bekliyor')
-                              : null,
-                          children: [
+                      _Section(
+                        initiallyExpanded: !widget.employee,
+                        key: const PageStorageKey('content_cut'),
+                        icon: Icons.content_cut,
+                        title: const Text('Hizmetler'),
+                        subtitle: Text(
+                            '${data.services.where((s) => s['active'] == true).length} etkin hizmet'),
+                        children: [
+                          if (!widget.employee)
                             TextButton.icon(
-                              onPressed: data.team.isEmpty
-                                  ? null
-                                  : () => addLeave(data),
+                              onPressed: () => editService(id, data.team),
                               icon: const Icon(Icons.add),
-                              label: Text(widget.employee
-                                  ? 'İzin talep et'
-                                  : 'İzin ekle'),
+                              label: const Text('Hizmet ekle'),
                             ),
-                            if (data.leave.isEmpty)
-                              const ListTile(
-                                  title: Text('Planlanmış izin yok.')),
-                            for (final leave in data.leave)
-                              ListTile(
-                                title: Text(
-                                  data.team[leave['staff_id']] ?? 'Ekip üyesi',
-                                ),
-                                subtitle: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                          '${_stamp(leave['starts_at'])} – ${_stamp(leave['ends_at'])}'),
-                                      Text(switch (leave['status']) {
-                                        'approved' => 'Onaylandı',
-                                        'pending' => 'Onay bekliyor',
-                                        _ => 'Reddedildi'
-                                      }),
-                                      if (!widget.employee &&
-                                          leave['status'] != 'rejected')
-                                        Wrap(children: [
-                                          if (leave['status'] == 'pending')
-                                            TextButton(
-                                                onPressed: () =>
-                                                    reviewLeave(leave, true),
-                                                child: const Text('Onayla')),
+                          if (data.services.isEmpty)
+                            const SalonEmpty('Henüz hizmet yok.',
+                                Icons.content_cut_outlined),
+                          for (final service in data.services)
+                            ListTile(
+                              title: Text(service['name'],
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      color: service['active'] == true
+                                          ? salonInk
+                                          : Theme.of(context)
+                                              .colorScheme
+                                              .onSurfaceVariant)),
+                              leading: Icon(
+                                  service['active'] == true
+                                      ? Icons.check_circle_outline_rounded
+                                      : Icons.pause_circle_outline,
+                                  color: service['active'] == true
+                                      ? const Color(0xFF27644E)
+                                      : salonWine,
+                                  size: 19),
+                              subtitle: Text(
+                                '${service['minutes']} dk • ${(service['price'] as num).toStringAsFixed(2).replaceAll('.', ',')} ₺${service['active'] == true ? '' : ' • Pasif'}',
+                              ),
+                              trailing: widget.employee
+                                  ? null
+                                  : const Icon(Icons.edit_outlined),
+                              onTap: widget.employee
+                                  ? null
+                                  : () => editService(id, data.team, service),
+                            ),
+                        ],
+                      ),
+                      _Section(
+                        key: const PageStorageKey('schedule'),
+                        icon: Icons.schedule,
+                        title: const Text('Çalışma saatleri'),
+                        subtitle: Text(
+                            '${data.hours.length} gün açık • Türkiye saati'),
+                        children: [
+                          for (int day = 1; day <= 7; day++)
+                            ListTile(
+                              title: Text(_days[day - 1]),
+                              leading: Icon(
+                                  data.hours[day] == null
+                                      ? Icons.do_disturb_alt_outlined
+                                      : Icons.schedule_outlined,
+                                  color: data.hours[day] == null
+                                      ? Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant
+                                      : salonWine,
+                                  size: 19),
+                              subtitle: Text(
+                                data.hours[day] == null
+                                    ? 'Kapalı'
+                                    : '${_clock(data.hours[day]!['opens'])} – ${_clock(data.hours[day]!['closes'])}',
+                              ),
+                              trailing: widget.employee
+                                  ? null
+                                  : const Icon(Icons.edit_outlined),
+                              onTap: widget.employee
+                                  ? null
+                                  : () => editHours(id, day, data.hours[day]),
+                            ),
+                        ],
+                      ),
+                      _Section(
+                        initiallyExpanded: widget.employee,
+                        key: const PageStorageKey('event_busy'),
+                        icon: Icons.event_busy,
+                        title: Text(
+                          widget.employee ? 'İzinlerim' : 'İzin ve mola',
+                        ),
+                        subtitle: data.leave
+                                .any((l) => l['status'] == 'pending')
+                            ? Text(
+                                '${data.leave.where((l) => l['status'] == 'pending').length} talep onay bekliyor')
+                            : null,
+                        children: [
+                          TextButton.icon(
+                            onPressed:
+                                data.team.isEmpty ? null : () => addLeave(data),
+                            icon: const Icon(Icons.add),
+                            label: Text(widget.employee
+                                ? 'İzin talep et'
+                                : 'İzin ekle'),
+                          ),
+                          if (data.leave.isEmpty)
+                            const SalonEmpty('Planlanmış izin yok.',
+                                Icons.event_available_outlined),
+                          for (final leave in data.leave)
+                            ListTile(
+                              title: Text(
+                                data.team[leave['staff_id']] ?? 'Ekip üyesi',
+                              ),
+                              subtitle: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const SizedBox(height: 4),
+                                    Text(
+                                        '${_stamp(leave['starts_at'])} – ${_stamp(leave['ends_at'])}'),
+                                    Padding(
+                                        padding: const EdgeInsets.only(top: 6),
+                                        child: Text(
+                                            switch (leave['status']) {
+                                              'approved' => 'Onaylandı',
+                                              'pending' => 'Onay bekliyor',
+                                              _ => 'Reddedildi'
+                                            },
+                                            style: TextStyle(
+                                                fontWeight: FontWeight.w700,
+                                                color: switch (
+                                                    leave['status']) {
+                                                  'approved' =>
+                                                    const Color(0xFF27644E),
+                                                  'pending' =>
+                                                    const Color(0xFF895113),
+                                                  _ => salonWine
+                                                }))),
+                                    if (!widget.employee &&
+                                        leave['status'] != 'rejected')
+                                      Wrap(children: [
+                                        if (leave['status'] == 'pending')
                                           TextButton(
                                               onPressed: () =>
-                                                  reviewLeave(leave, false),
-                                              child: Text(
-                                                  leave['status'] == 'pending'
-                                                      ? 'Reddet'
-                                                      : 'İzni kaldır')),
-                                        ]),
-                                    ]),
-                              ),
-                          ],
-                        ),
+                                                  reviewLeave(leave, true),
+                                              child: const Text('Onayla')),
+                                        TextButton(
+                                            onPressed: () =>
+                                                reviewLeave(leave, false),
+                                            child: Text(
+                                                leave['status'] == 'pending'
+                                                    ? 'Reddet'
+                                                    : 'İzni kaldır')),
+                                      ]),
+                                  ]),
+                            ),
+                        ],
                       ),
-                      Card(
-                        child: ExpansionTile(
-                          key: const PageStorageKey('people_outline'),
-                          leading: const Icon(Icons.people_outline),
-                          title: const Text('Salon ekibi'),
-                          subtitle: Text('${data.team.length} uzman'),
-                          children: [
-                            for (final entry in data.team.entries)
-                              SalonMemberTile(
-                                  name: entry.value,
-                                  isCurrentUser: entry.key == uid,
-                                  onRemove: widget.employee
-                                      ? null
-                                      : () => save(() =>
-                                          db.rpc('salon_remove_staff', params: {
-                                            'p_business_id': id,
-                                            'p_staff_id': entry.key,
-                                          }))),
-                          ],
-                        ),
+                      _Section(
+                        key: const PageStorageKey('people_outline'),
+                        icon: Icons.people_outline,
+                        title: const Text('Salon ekibi'),
+                        subtitle: Text('${data.team.length} uzman'),
+                        children: [
+                          if (data.team.isEmpty)
+                            const SalonEmpty(
+                                'Henüz uzman eklenmedi.', Icons.people_outline),
+                          for (final entry in data.team.entries)
+                            SalonMemberTile(
+                                name: entry.value,
+                                isCurrentUser: entry.key == uid,
+                                onRemove: widget.employee
+                                    ? null
+                                    : () => save(() =>
+                                        db.rpc('salon_remove_staff', params: {
+                                          'p_business_id': id,
+                                          'p_staff_id': entry.key,
+                                        }))),
+                        ],
                       ),
                     ],
                   ),
@@ -558,7 +767,10 @@ class _SalonServiceEditorState extends State<SalonServiceEditor> {
   @override
   Widget build(BuildContext context) => AlertDialog(
         scrollable: true,
-        title: Text(widget.service == null ? 'Yeni hizmet' : 'Hizmeti düzenle'),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+        contentPadding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+        title: _EditorTitle(Icons.content_cut_rounded,
+            widget.service == null ? 'Yeni hizmet' : 'Hizmeti düzenle'),
         content: Form(
           key: form,
           child: Column(
@@ -567,7 +779,9 @@ class _SalonServiceEditorState extends State<SalonServiceEditor> {
               TextFormField(
                 initialValue: widget.service?['name'],
                 maxLength: 100,
-                decoration: const InputDecoration(labelText: 'Hizmet adı'),
+                decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.content_cut, size: 19),
+                    labelText: 'Hizmet adı'),
                 validator: (v) =>
                     v!.trim().isEmpty ? 'Hizmet adı girin.' : null,
                 onSaved: (v) => result['name'] = v!.trim(),
@@ -577,7 +791,9 @@ class _SalonServiceEditorState extends State<SalonServiceEditor> {
                       '.',
                       ',',
                     ),
-                decoration: const InputDecoration(labelText: 'Fiyat (₺)'),
+                decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.payments_outlined, size: 19),
+                    labelText: 'Fiyat (₺)'),
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
                 validator: (v) =>
@@ -587,9 +803,12 @@ class _SalonServiceEditorState extends State<SalonServiceEditor> {
                 onSaved: (v) =>
                     result['price'] = num.parse(v!.trim().replaceAll(',', '.')),
               ),
+              const SizedBox(height: 14),
               TextFormField(
                 initialValue: widget.service?['minutes']?.toString(),
-                decoration: const InputDecoration(labelText: 'Süre (dakika)'),
+                decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.timer_outlined, size: 19),
+                    labelText: 'Süre (dakika)'),
                 keyboardType: TextInputType.number,
                 validator: (v) {
                   final minutes = int.tryParse(v!.trim(), radix: 10) ?? 0;
@@ -681,7 +900,9 @@ class _SalonHoursEditorState extends State<SalonHoursEditor> {
   @override
   Widget build(BuildContext context) => AlertDialog(
         scrollable: true,
-        title: Text(_days[widget.day - 1]),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+        contentPadding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+        title: _EditorTitle(Icons.schedule_rounded, _days[widget.day - 1]),
         content: Form(
           key: form,
           child: Column(
@@ -689,14 +910,19 @@ class _SalonHoursEditorState extends State<SalonHoursEditor> {
             children: [
               TextFormField(
                 initialValue: opens,
-                decoration: const InputDecoration(labelText: 'Açılış'),
+                decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.wb_sunny_outlined, size: 19),
+                    labelText: 'Açılış'),
                 onChanged: (v) => opens = v,
                 validator: (v) =>
                     _parseHours(v!) == null ? 'Örnek saat 09:00' : null,
               ),
+              const SizedBox(height: 14),
               TextFormField(
                 initialValue: closes,
-                decoration: const InputDecoration(labelText: 'Kapanış'),
+                decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.dark_mode_outlined, size: 19),
+                    labelText: 'Kapanış'),
                 onChanged: (v) => closes = v,
                 validator: (v) {
                   final end = _parseHours(v!, midnight: true);
@@ -735,7 +961,7 @@ class _SalonHoursEditorState extends State<SalonHoursEditor> {
                 ],
               ),
               const SizedBox(height: 8),
-              const Text('Mevcut randevular bu değişiklikten etkilenmez.'),
+              const _Note('Mevcut randevular bu değişiklikten etkilenmez.'),
             ],
           ),
         ),
@@ -845,27 +1071,36 @@ class _SalonLeaveEditorState extends State<SalonLeaveEditor> {
   @override
   Widget build(BuildContext context) => AlertDialog(
         scrollable: true,
-        title: const Text('İzin veya mola'),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+        contentPadding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+        title: const _EditorTitle(Icons.event_busy_rounded, 'İzin veya mola'),
         content: SizedBox(
           width: 320,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              DropdownButton<String>(
-                value: staff,
-                isExpanded: true,
-                items: [
-                  for (final entry in widget.staff.entries)
-                    DropdownMenuItem(
-                      value: entry.key,
-                      child: Text(entry.value, overflow: TextOverflow.ellipsis),
-                    ),
-                ],
-                onChanged: (v) {
-                  if (v != null) setState(() => staff = v);
-                },
-              ),
+              InputDecorator(
+                  decoration: const InputDecoration(
+                      labelText: 'Uzman',
+                      contentPadding:
+                          EdgeInsets.symmetric(horizontal: 14, vertical: 6)),
+                  child: DropdownButtonHideUnderline(
+                      child: DropdownButton<String>(
+                    value: staff,
+                    isExpanded: true,
+                    items: [
+                      for (final entry in widget.staff.entries)
+                        DropdownMenuItem(
+                          value: entry.key,
+                          child: Text(entry.value,
+                              overflow: TextOverflow.ellipsis),
+                        ),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) setState(() => staff = v);
+                    },
+                  ))),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 value: allDay,
@@ -875,29 +1110,34 @@ class _SalonLeaveEditorState extends State<SalonLeaveEditor> {
                   error = null;
                 }),
               ),
-              TextButton(
+              TextButton.icon(
+                icon: const Icon(Icons.calendar_today_outlined, size: 17),
                 onPressed: () => chooseDate(true),
-                child: Text('Başlangıç · ${_date(start)}'),
+                label: Text('Başlangıç · ${_date(start)}'),
               ),
               if (!allDay)
                 TextFormField(
                   initialValue: opens,
                   onChanged: (v) => opens = v,
-                  decoration:
-                      const InputDecoration(labelText: 'Başlangıç saati'),
+                  decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.schedule, size: 19),
+                      labelText: 'Başlangıç saati'),
                 ),
-              TextButton(
+              TextButton.icon(
+                icon: const Icon(Icons.calendar_today_outlined, size: 17),
                 onPressed: () => chooseDate(false),
-                child: Text('Bitiş · ${_date(end)}'),
+                label: Text('Bitiş · ${_date(end)}'),
               ),
               if (!allDay)
                 TextFormField(
                   initialValue: closes,
                   onChanged: (v) => closes = v,
-                  decoration: const InputDecoration(labelText: 'Bitiş saati'),
+                  decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.schedule, size: 19),
+                      labelText: 'Bitiş saati'),
                 ),
               const SizedBox(height: 8),
-              const Text(
+              const _Note(
                 'Tarihler ve saatler Türkiye saatine göredir.',
               ),
               if (error != null)
@@ -936,14 +1176,19 @@ class _SalonDetailsEditorState extends State<SalonDetailsEditor> {
   Widget build(BuildContext context) {
     return AlertDialog(
         scrollable: true,
-        title: Text(widget.application ? 'Salon başvurusu' : 'Salon bilgileri'),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+        contentPadding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+        title: _EditorTitle(Icons.storefront_outlined,
+            widget.application ? 'Salon başvurusu' : 'Salon bilgileri'),
         content: Form(
             key: form,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               TextFormField(
                   initialValue: widget.name,
                   maxLength: 80,
-                  decoration: const InputDecoration(labelText: 'Salon adı'),
+                  decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.storefront_outlined, size: 19),
+                      labelText: 'Salon adı'),
                   validator: (v) =>
                       v!.trim().length < 2 ? 'En az 2 karakter girin.' : null,
                   onSaved: (v) => result['name'] = v!.trim()),
@@ -982,6 +1227,17 @@ class SalonMemberTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListTile(
+      leading: CircleAvatar(
+          backgroundColor: salonRose,
+          foregroundColor: salonWine,
+          child: Text(
+              name.trim().isEmpty
+                  ? '•'
+                  : name.trim().characters.first.toUpperCase(),
+              style: const TextStyle(
+                  fontFamily: 'Bodoni',
+                  fontSize: 20,
+                  fontWeight: FontWeight.w600))),
       title: Text(name),
       subtitle: isCurrentUser ? const Text('Siz') : null,
       trailing: isCurrentUser || onRemove == null
@@ -994,7 +1250,8 @@ class SalonMemberTile extends StatelessWidget {
                     context: context,
                     builder: (ctx) => AlertDialog(
                             scrollable: true,
-                            title: Text('$name ekipten çıkarılsın mı?'),
+                            title: _EditorTitle(Icons.person_remove_outlined,
+                                '$name ekipten çıkarılsın mı?'),
                             content: const Text(
                                 'Çalışan bu salonda yeni randevu alamaz. Geçmiş randevular korunur. Diğer çalışanlara gönderilen davetler geçerli kalır.'),
                             actions: [

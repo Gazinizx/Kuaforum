@@ -74,8 +74,9 @@ class _DataListState extends State<DataList> {
               child: SingleChildScrollView(
                   padding: const EdgeInsets.all(16),
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    const Text('Liste yüklenemedi. Bağlantını kontrol et.',
-                        textAlign: TextAlign.center),
+                    const SalonEmpty(
+                        'Liste yüklenemedi. Bağlantını kontrol et.',
+                        Icons.cloud_off_outlined),
                     const SizedBox(height: 12),
                     OutlinedButton.icon(
                         onPressed: refresh,
@@ -85,6 +86,8 @@ class _DataListState extends State<DataList> {
         return RefreshIndicator(
             onRefresh: refresh,
             child: ListView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.all(16),
                 children: widget.content(context, s.data!, refresh)));
@@ -94,14 +97,21 @@ class _DataListState extends State<DataList> {
 Future<bool> confirm(BuildContext context, String text) async =>
     await showDialog<bool>(
         context: context,
-        builder: (c) => AlertDialog(title: Text(text), actions: [
-              TextButton(
-                  onPressed: () => Navigator.pop(c, false),
-                  child: const Text('Vazgeç')),
-              FilledButton(
-                  onPressed: () => Navigator.pop(c, true),
-                  child: const Text('Onayla'))
-            ])) ??
+        builder: (c) => AlertDialog(
+                scrollable: true,
+                icon: const Icon(Icons.task_alt_rounded, color: salonWine),
+                title: const Text('İşlem onayı'),
+                content: Text(text,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(height: 1.5)),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(c, false),
+                      child: const Text('Vazgeç')),
+                  FilledButton(
+                      onPressed: () => Navigator.pop(c, true),
+                      child: const Text('Onayla'))
+                ])) ??
     false;
 
 Future<void> perform(BuildContext context, Future<dynamic> Function() action,
@@ -185,15 +195,45 @@ class _AgendaState extends State<Agenda> {
         ? '${_dayLabel(first)} – ${_dayLabel(end)}'
         : _dayLabel(first);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Wrap(spacing: 6, children: [
-        for (final value in _Range.values)
-          ChoiceChip(
-              showCheckmark: false,
-              label: Text(value.label),
-              selected: range == value,
-              onSelected: (_) => setState(() => range = value)),
-      ]),
+      Material(
+          color: salonRose,
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+              padding: const EdgeInsets.all(4),
+              child:
+                  Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                for (final value in _Range.values)
+                  Expanded(
+                      flex: value == _Range.all ? 5 : 3,
+                      child: Semantics(
+                          button: true,
+                          selected: value == range,
+                          child: InkWell(
+                              borderRadius: BorderRadius.circular(13),
+                              onTap: () => setState(() => range = value),
+                              child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 180),
+                                  alignment: Alignment.center,
+                                  constraints:
+                                      const BoxConstraints(minHeight: 46),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 4, vertical: 8),
+                                  decoration: BoxDecoration(
+                                      color: value == range
+                                          ? salonWine
+                                          : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(13)),
+                                  child: Text(value.label,
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w700,
+                                          color: value == range
+                                              ? Colors.white
+                                              : salonWine)))))),
+              ]))),
       if (range != _Range.all) ...[
+        const SizedBox(height: 8),
         Row(children: [
           IconButton(
               tooltip: 'Önceki dönem',
@@ -203,7 +243,10 @@ class _AgendaState extends State<Agenda> {
           Expanded(
               child: TextButton(
                   onPressed: pickDate,
-                  child: Text(label, textAlign: TextAlign.center))),
+                  style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                  child: Text(label,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 13)))),
           IconButton(
               tooltip: 'Sonraki dönem',
               icon: const Icon(Icons.chevron_right),
@@ -214,7 +257,7 @@ class _AgendaState extends State<Agenda> {
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 8,
             children: [
-              const Text('Türkiye saati (TSİ)'),
+              Text('TSİ', style: Theme.of(context).textTheme.bodySmall),
               TextButton(
                   onPressed: () => setState(() => anchor = today),
                   child: Text(range == _Range.week ? 'Bu hafta' : 'Bugün')),
@@ -251,13 +294,17 @@ class _AgendaState extends State<Agenda> {
                   ];
                 },
                 content: (c, list, _) => [
+                      const SalonHeading(
+                          'Yeni saat seç', Icons.schedule_rounded),
+                      const SizedBox(height: 8),
                       Text(
                           '${day.day}.${day.month}.${day.year} • Türkiye saati',
                           style: Theme.of(c).textTheme.titleMedium),
                       const SizedBox(height: 12),
                       if (list.isEmpty)
-                        const Text(
-                            'Uygun saat bulunamadı. Başka bir gün seçebilirsin.'),
+                        const SalonEmpty(
+                            'Uygun saat bulunamadı.', Icons.event_busy_outlined,
+                            hint: 'Başka bir gün seçebilirsin.'),
                       Wrap(spacing: 8, children: [
                         for (final row in list)
                           OutlinedButton(
@@ -311,16 +358,29 @@ class _AgendaState extends State<Agenda> {
                     content: SingleChildScrollView(
                         child:
                             Column(mainAxisSize: MainAxisSize.min, children: [
-                      Wrap(children: [
+                      Text("${a['business_name']} • ${a['service_name']}",
+                          textAlign: TextAlign.center),
+                      const SizedBox(height: 8),
+                      Row(children: [
                         for (int i = 1; i <= 5; i++)
-                          IconButton(
-                              tooltip: '$i yıldız',
-                              onPressed: () => change(() => score = i),
-                              icon: Icon(
-                                  i <= score ? Icons.star : Icons.star_border,
-                                  color: Colors.amber.shade800))
+                          Expanded(
+                              child: Semantics(
+                                  selected: i <= score,
+                                  child: IconButton(
+                                      padding: EdgeInsets.zero,
+                                      tooltip: '$i yıldız',
+                                      onPressed: () => change(() => score = i),
+                                      icon: Icon(
+                                          i <= score
+                                              ? Icons.star_rounded
+                                              : Icons.star_border_rounded,
+                                          size: 28,
+                                          color: const Color(0xffaf701d)))))
                       ]),
+                      const SizedBox(height: 12),
                       TextField(
+                          maxLines: 4,
+                          minLines: 2,
                           maxLength: 500,
                           decoration: const InputDecoration(
                               labelText: 'Herkese açık yorum'),
@@ -374,15 +434,40 @@ class _AgendaState extends State<Agenda> {
             (a) => a['status'] == 'completed' && a['customer_id'] != viewer);
         return [
           const SalonHeading('Randevular', Icons.calendar_month_rounded),
-          const SizedBox(height: 8),
+          const SizedBox(height: 14),
           calendar(),
-          if (widget.owner)
-            Card(
-                child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Text(
-                        '${completed.length} tamamlanan işlem • ${completed.fold<num>(0, (n, a) => n + (a['price'] as num))} TL hizmet bedeli\n${completed.map((a) => a['customer_id']).toSet().length} farklı müşteri'))),
-          const SizedBox(height: 8),
+          if (widget.owner) ...[
+            const SizedBox(height: 12),
+            Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+                decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    gradient: const LinearGradient(
+                        colors: [Color(0xff411b27), salonWine])),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Hizmet bedeli',
+                          style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xffffe2cc))),
+                      Text(
+                          "${completed.fold<num>(0, (n, a) => n + (a['price'] as num))} TL",
+                          style: const TextStyle(
+                              fontFamily: 'Bodoni',
+                              fontWeight: FontWeight.w600,
+                              fontSize: 28,
+                              color: Colors.white)),
+                      const SizedBox(height: 4),
+                      Text(
+                          "${completed.length} tamamlanan işlem  •  ${completed.map((a) => a['customer_id']).toSet().length} farklı müşteri",
+                          style: const TextStyle(
+                              fontSize: 13, color: Colors.white))
+                    ])),
+          ],
+          const SizedBox(height: 12),
           TextField(
               controller: search,
               onChanged: (v) => setState(() => query = _normalize(v.trim())),
@@ -397,15 +482,43 @@ class _AgendaState extends State<Agenda> {
                                 search.clear();
                               })),
                   prefixIcon: const Icon(Icons.search),
-                  hintText: 'Ad, hizmet veya tarih ara')),
+                  hintText: 'Ad, hizmet veya tarih',
+                  hintStyle:
+                      const TextStyle(fontSize: 14, color: Color(0xff705962)))),
           const SizedBox(height: 8),
-          Wrap(spacing: 8, children: [
+          Row(children: [
             for (final label in ['Aktif', 'Geçmiş', 'Tümü'])
-              ChoiceChip(
-                  label: Text(label),
-                  selected: filter == label,
-                  onSelected: (_) => setState(() => filter = label))
+              Expanded(
+                  flex: label == 'Geçmiş' ? 6 : 5,
+                  child: Semantics(
+                      selected: filter == label,
+                      child: TextButton(
+                          style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 2, vertical: 8),
+                              foregroundColor: filter == label
+                                  ? salonWine
+                                  : Theme.of(c).colorScheme.onSurfaceVariant),
+                          onPressed: () => setState(() => filter = label),
+                          child: Text(label,
+                              style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: filter == label
+                                      ? FontWeight.w800
+                                      : FontWeight.w500))))),
           ]),
+          Row(children: [
+            for (final label in ['Aktif', 'Geçmiş', 'Tümü'])
+              Expanded(
+                  flex: label == 'Geçmiş' ? 6 : 5,
+                  child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 160),
+                      height: 2,
+                      color: filter == label
+                          ? salonWine
+                          : Theme.of(c).colorScheme.outlineVariant))
+          ]),
+          const SizedBox(height: 8),
           if (visible.isEmpty)
             const SalonEmpty(
                 'Bu seçimde randevu yok.', Icons.event_available_outlined,
@@ -432,20 +545,89 @@ class _AgendaState extends State<Agenda> {
       'pending' => (const Color(0xff864512), Icons.schedule),
       _ => (salonWine, Icons.event_busy_outlined),
     };
+    final start = _turkeyTime(DateTime.parse(a['starts_at']));
+    const months = [
+      'Oca',
+      'Şub',
+      'Mar',
+      'Nis',
+      'May',
+      'Haz',
+      'Tem',
+      'Ağu',
+      'Eyl',
+      'Eki',
+      'Kas',
+      'Ara'
+    ];
+    final reschedulable = customer &&
+        !started &&
+        a['can_reschedule'] != false &&
+        actions.contains('cancelled');
+    final reviewable =
+        customer && a['status'] == 'completed' && a['rating'] == null;
     return Card(
         child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(15, 15, 15, 12),
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Container(
+                    decoration: BoxDecoration(
+                        color: salonRose,
+                        borderRadius: BorderRadius.circular(14)),
+                    padding:
+                        const EdgeInsets.symmetric(vertical: 9, horizontal: 12),
+                    child: Column(children: [
+                      Text(start.day.toString().padLeft(2, '0'),
+                          style: const TextStyle(
+                              fontFamily: 'Bodoni',
+                              fontSize: 25,
+                              fontWeight: FontWeight.w600,
+                              height: 1.1,
+                              color: salonWine)),
+                      Text(months[start.month - 1],
+                          style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: salonWine)),
+                      Text(start.year.toString(),
+                          style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                              color: salonWine)),
+                    ])),
+                const SizedBox(width: 12),
+                Expanded(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                      Text(a['business_name'],
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 3),
+                      Text("${a['service_name']} • ${a['price']} TL",
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w600, color: salonWine)),
+                      const SizedBox(height: 4),
+                      Text(
+                          "${displayDate(a['starts_at']).split(' ').last} – ${displayDate(a['ends_at']).split(' ').last} (TSİ)",
+                          style: Theme.of(context).textTheme.bodySmall),
+                    ])),
+              ]),
+              const SizedBox(height: 12),
               Wrap(
-                  spacing: 10,
-                  runSpacing: 6,
+                  alignment: WrapAlignment.spaceBetween,
                   crossAxisAlignment: WrapCrossAlignment.center,
+                  runSpacing: 8,
+                  spacing: 10,
                   children: [
                     DecoratedBox(
                         decoration: BoxDecoration(
                             color: tone.withValues(alpha: .09),
-                            borderRadius: BorderRadius.circular(16)),
+                            borderRadius: BorderRadius.circular(14)),
                         child: Padding(
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 10, vertical: 5),
@@ -454,61 +636,68 @@ class _AgendaState extends State<Agenda> {
                                   WidgetSpan(
                                       alignment: PlaceholderAlignment.middle,
                                       child:
-                                          Icon(symbol, color: tone, size: 16)),
+                                          Icon(symbol, color: tone, size: 15)),
                                   TextSpan(
                                       text: "  ${states[a['status']] ?? ''}")
                                 ]),
                                 style: TextStyle(
                                     color: tone,
                                     fontWeight: FontWeight.bold,
-                                    fontSize: 13)))),
-                    Text(
-                        '${displayDate(a['starts_at'])} – ${displayDate(a['ends_at']).split(' ').last} (TSİ)',
-                        style: const TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
-                            color: salonInk)),
+                                    fontSize: 12)))),
+                    Text("Uzman • ${a['staff_name']}",
+                        style: Theme.of(context).textTheme.bodySmall),
+                    if (!customer)
+                      Text("Müşteri • ${a['customer_name']}",
+                          style: Theme.of(context).textTheme.bodyMedium),
                   ]),
-              const SizedBox(height: 10),
-              Text(a['business_name'],
-                  style: Theme.of(context).textTheme.titleMedium),
-              Text("${a['service_name']} • ${a['price']} TL",
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w600, color: salonWine)),
-              const SizedBox(height: 4),
-              Text("Uzman: ${a['staff_name']}"),
-              if (!customer) Text("Müşteri: ${a['customer_name']}"),
               if (a['rating'] != null)
-                Text("★ ${a['rating']}  ${a['comment'] ?? ''}"),
-              Wrap(children: [
-                if (customer &&
-                    !started &&
-                    a['can_reschedule'] != false &&
-                    actions.contains('cancelled'))
-                  TextButton(
-                      onPressed: () => move(a, refresh),
-                      child: const Text('Tarihi değiştir')),
-                for (final key in actions)
-                  TextButton(
-                      onPressed: () async {
-                        if (await confirm(context,
-                                '${labels[key]} işlemini onaylıyor musun?') &&
-                            mounted) {
-                          await perform(
-                              context,
-                              () => db.rpc('salon_status',
-                                  params: {'p_id': a['id'], 'p_status': key}),
-                              refresh);
-                        }
-                      },
-                      child: Text(labels[key]!)),
-                if (customer &&
-                    a['status'] == 'completed' &&
-                    a['rating'] == null)
-                  FilledButton(
-                      onPressed: () => review(a, refresh),
-                      child: const Text('Değerlendir'))
-              ])
+                Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Row(children: [
+                      const Icon(Icons.star_rounded,
+                          color: Color(0xffA46821), size: 19),
+                      const SizedBox(width: 4),
+                      Expanded(
+                          child: Text("${a['rating']}  ${a['comment'] ?? ''}"))
+                    ])),
+              if (actions.isNotEmpty || reviewable) ...[
+                const Divider(height: 20),
+                Wrap(spacing: 6, runSpacing: 4, children: [
+                  if (reschedulable)
+                    OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                            padding:
+                                const EdgeInsets.symmetric(horizontal: 12)),
+                        onPressed: () => move(a, refresh),
+                        child: const Text('Tarihi değiştir')),
+                  for (final key in actions)
+                    FilledButton(
+                        style: ['cancelled', 'rejected', 'no_show']
+                                .contains(key)
+                            ? FilledButton.styleFrom(
+                                backgroundColor: salonRose,
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 12),
+                                foregroundColor: salonWine)
+                            : null,
+                        onPressed: () async {
+                          if (await confirm(context,
+                                  '${labels[key]} işlemini onaylıyor musun?') &&
+                              mounted) {
+                            await perform(
+                                context,
+                                () => db.rpc('salon_status',
+                                    params: {'p_id': a['id'], 'p_status': key}),
+                                refresh);
+                          }
+                        },
+                        child: Text(labels[key]!)),
+                  if (reviewable)
+                    FilledButton(
+                        onPressed: () => review(a, refresh),
+                        child: const Text('Değerlendir'))
+                ])
+              ]
             ])));
   }
 }
@@ -569,11 +758,15 @@ class _NoticesState extends State<Notices> {
             const SalonEmpty(
                 'Henüz bildirim yok.', Icons.notifications_none_rounded)
           else ...[
-            SalonHeading(
-                unread == 0
-                    ? 'Son bildirimler'
-                    : 'Son bildirimler • $unread okunmadı',
-                Icons.notifications_outlined),
+            const SalonHeading('Son bildirimler', Icons.notifications_outlined),
+            if (unread > 0)
+              Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text('$unread okunmamış bildirim',
+                      style: const TextStyle(
+                          color: salonWine,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600))),
             if (unread > 0)
               TextButton.icon(
                   onPressed: _saving ? null : () => _read(null, refresh),
@@ -584,16 +777,26 @@ class _NoticesState extends State<Notices> {
           for (final n in list)
             Card(
                 clipBehavior: Clip.antiAlias,
-                color: n['is_read'] ? Colors.white : const Color(0xffffedf1),
+                color: n['is_read']
+                    ? Colors.white
+                    : Color.alphaBlend(
+                        salonRose.withValues(alpha: .4), Colors.white),
                 child: ListTile(
                     contentPadding:
                         const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    leading: Icon(
-                        n['is_read']
-                            ? Icons.drafts_outlined
-                            : Icons.mark_email_unread_outlined,
-                        color: n['is_read'] ? null : salonWine,
-                        semanticLabel: n['is_read'] ? 'Okundu' : 'Okunmadı'),
+                    leading: CircleAvatar(
+                        radius: 18,
+                        backgroundColor: n['is_read']
+                            ? Theme.of(c).scaffoldBackgroundColor
+                            : salonRose,
+                        child: Icon(
+                            n['is_read']
+                                ? Icons.drafts_outlined
+                                : Icons.mark_email_unread_outlined,
+                            color: n['is_read'] ? null : salonWine,
+                            size: 19,
+                            semanticLabel:
+                                n['is_read'] ? 'Okundu' : 'Okunmadı')),
                     title: Text(n['title'] ?? n['body'],
                         style: TextStyle(
                             fontWeight: n['is_read']

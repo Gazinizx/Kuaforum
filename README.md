@@ -2,6 +2,16 @@
 
 Kadın kuaförleri için premium salon keşif, randevu ve sosyal paylaşım uygulaması.
 
+## Sürüm 1.2
+
+Müşteri, çalışan, işletme ve yönetici ekranları aynı renk, metin, form ve pencere stillerini kullanır. Bodoni Moda ve Manrope yazı tipleri OFL lisanslarıyla birlikte uygulamaya dahildir. Salon arama ve paylaşım ekranlarındaki kapaklar uygulama için üretildi. Salon portfolyoları kendi gönderilerini gösterir.
+
+Yapay test verileriyle 320 ve 390 piksel genişlikte ekranları denetlemek ve PNG görüntülerini `build/` dizinine kaydetmek için aşağıdaki komutu çalıştırın.
+
+```bash
+flutter test --dart-define=CAPTURE=true test/design_test.dart
+```
+
 ## Sürüm 1.1
 
 - Salon sayfasında sohbet simgesiyle işletmeye ulaşılabilir. Sohbetler gün ve saat bilgisiyle listelenir. Mesajlar ekranı açıkken yeni mesajlar listeyi yeniler.
