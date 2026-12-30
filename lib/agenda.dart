@@ -1,5 +1,5 @@
 import 'salon_theme.dart';
-import 'customer.dart' show SalonRepository, salonSlotLabel;
+import 'customer.dart' show salonSlotLabel;
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -240,10 +240,14 @@ class _AgendaState extends State<Agenda> {
         builder: (c) => SafeArea(
             child: DataList(
                 load: () async {
-                  final times = await const SalonRepository().slots(
-                      a['business_id'], a['service_id'], a['staff_id'], day);
+                  final times = await db.rpc<List>('salon_reschedule_slots',
+                      params: {
+                        'p_id': a['id'],
+                        'p_day': day.toIso8601String().split('T').first
+                      });
                   return [
-                    for (final t in times) {'time': t}
+                    for (final t in times.cast<String>())
+                      {'time': DateTime.parse(t)}
                   ];
                 },
                 content: (c, list, _) => [
@@ -282,6 +286,17 @@ class _AgendaState extends State<Agenda> {
     }
     await refresh();
   }
+
+  String _normalize(String value) => value
+      .toLowerCase()
+      .replaceAll('ı', 'i')
+      .replaceAll('İ', 'i')
+      .replaceAll('\u0307', '')
+      .replaceAll('ş', 's')
+      .replaceAll('ç', 'c')
+      .replaceAll('ğ', 'g')
+      .replaceAll('ü', 'u')
+      .replaceAll('ö', 'o');
 
   String filter = 'Aktif';
   String query = '';
@@ -342,13 +357,14 @@ class _AgendaState extends State<Agenda> {
         final visible = period.where((a) {
           final active = ['pending', 'confirmed'].contains(a['status']);
           return (filter == 'Tümü' || active == (filter == 'Aktif')) &&
-              [
+              _normalize([
                 a['business_name'],
                 a['customer_name'],
                 a['staff_name'],
                 a['service_name'],
                 displayDate(a['starts_at'])
-              ].join(' ').toLowerCase().contains(query);
+              ].join(' '))
+                  .contains(query);
         }).toList()
           ..sort((a, b) =>
               DateTime.parse(a['starts_at'])
@@ -369,7 +385,7 @@ class _AgendaState extends State<Agenda> {
           const SizedBox(height: 8),
           TextField(
               controller: search,
-              onChanged: (v) => setState(() => query = v.trim().toLowerCase()),
+              onChanged: (v) => setState(() => query = _normalize(v.trim())),
               decoration: InputDecoration(
                   suffixIcon: search.text.isEmpty
                       ? null
@@ -497,34 +513,104 @@ class _AgendaState extends State<Agenda> {
   }
 }
 
-class Notices extends StatelessWidget {
-  const Notices({super.key});
+class Notices extends StatefulWidget {
+  const Notices({super.key, this.load, this.markRead});
+  final Future<List<RowData>> Function()? load;
+  final Future<void> Function(String? id)? markRead;
+
+  @override
+  State<Notices> createState() => _NoticesState();
+}
+
+class _NoticesState extends State<Notices> {
+  bool _saving = false;
+
+  Future<void> _read(String? id, Future<void> Function() refresh) async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      if (widget.markRead != null) {
+        await widget.markRead!(id);
+      } else {
+        final update = db
+            .from('salon_notifications')
+            .update({'is_read': true})
+            .eq('user_id', uid)
+            .eq('is_read', false);
+        if (id == null) {
+          await update;
+        } else {
+          await update.eq('id', id);
+        }
+      }
+      await refresh();
+    } catch (_) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Bildirimler güncellenemedi. Tekrar dene.')));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => DataList(
-      load: () async => await db
-          .from('salon_notifications')
-          .select()
-          .eq('user_id', uid)
-          .order('created_at', ascending: false)
-          .limit(100),
-      content: (c, list, refresh) => [
-            if (list.isEmpty)
-              const SalonEmpty(
-                  'Henüz bildirim yok.', Icons.notifications_none_rounded),
-            for (final n in list)
-              ListTile(
-                  leading: Icon(n['is_read']
-                      ? Icons.drafts_outlined
-                      : Icons.mark_email_unread_outlined),
-                  title: Text(n['body']),
-                  subtitle: Text(displayDate(n['created_at'])),
-                  onTap: n['is_read']
-                      ? null
-                      : () => perform(
-                          c,
-                          () => db
-                              .from('salon_notifications')
-                              .update({'is_read': true}).eq('id', n['id']),
-                          refresh))
-          ]);
+      load: widget.load ??
+          () async => await db
+              .from('salon_notifications')
+              .select()
+              .eq('user_id', uid)
+              .order('created_at', ascending: false)
+              .limit(100),
+      content: (c, list, refresh) {
+        final unread = list.where((n) => n['is_read'] == false).length;
+        return [
+          if (list.isEmpty)
+            const SalonEmpty(
+                'Henüz bildirim yok.', Icons.notifications_none_rounded)
+          else ...[
+            SalonHeading(
+                unread == 0
+                    ? 'Son bildirimler'
+                    : 'Son bildirimler • $unread okunmadı',
+                Icons.notifications_outlined),
+            if (unread > 0)
+              TextButton.icon(
+                  onPressed: _saving ? null : () => _read(null, refresh),
+                  icon: const Icon(Icons.done_all),
+                  label: const Text('Tümünü okundu olarak işaretle')),
+            const SizedBox(height: 8),
+          ],
+          for (final n in list)
+            Card(
+                clipBehavior: Clip.antiAlias,
+                color: n['is_read'] ? Colors.white : const Color(0xffffedf1),
+                child: ListTile(
+                    contentPadding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    leading: Icon(
+                        n['is_read']
+                            ? Icons.drafts_outlined
+                            : Icons.mark_email_unread_outlined,
+                        color: n['is_read'] ? null : salonWine,
+                        semanticLabel: n['is_read'] ? 'Okundu' : 'Okunmadı'),
+                    title: Text(n['title'] ?? n['body'],
+                        style: TextStyle(
+                            fontWeight: n['is_read']
+                                ? FontWeight.w500
+                                : FontWeight.w700)),
+                    subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (n['title'] != null && n['title'] != n['body'])
+                            Text(n['body'] ?? ''),
+                          const SizedBox(height: 6),
+                          Text(displayDate(n['created_at']),
+                              style: Theme.of(c).textTheme.bodySmall),
+                        ]),
+                    onTap: n['is_read'] || _saving
+                        ? null
+                        : () => _read(n['id'], refresh)))
+        ];
+      });
 }

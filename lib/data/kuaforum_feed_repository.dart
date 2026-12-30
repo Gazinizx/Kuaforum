@@ -3,6 +3,20 @@ import 'account_status.dart';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+String? mediaProblem(String path, int bytes, {required bool video}) {
+  final extension = path.split('.').last.toLowerCase();
+  final accepted =
+      video ? const {'mp4', 'mov'} : const {'jpg', 'jpeg', 'png', 'webp'};
+  if (!accepted.contains(extension))
+    return video
+        ? 'MP4 veya MOV biçiminde bir video seç.'
+        : 'JPG, PNG veya WEBP biçiminde bir fotoğraf seç.';
+  if (bytes <= 0) return 'Dosya boş. Başka bir dosya seç.';
+  if (bytes > 50 * 1024 * 1024)
+    return 'Dosya 50 MB sınırını aşıyor. Daha küçük bir dosya seç.';
+  return null;
+}
+
 class KuaforumFeedPost {
   const KuaforumFeedPost({
     required this.id,
@@ -102,12 +116,20 @@ class KuaforumFeedRepository {
     return id;
   }
 
-  Future<List<KuaforumFeedPost>> fetchDiscoverFeed({int limit = 40,int offset=0}) async {
-    final featured = await _client.rpc<List>('get_discover_featured_businesses');
+  Future<List<KuaforumFeedPost>> fetchDiscoverFeed(
+      {int limit = 40, int offset = 0}) async {
+    final featured =
+        await _client.rpc<List>('get_discover_featured_businesses');
     final ids = featured.map((v) => v['business_id'] as String).toList();
     if (ids.isEmpty) return const [];
-    final query = _client.from('feed_posts').select(_postSelection).inFilter('business_id',ids);
-    final rows = await query.order('created_at', ascending: false).order('id', ascending:false).range(offset,offset+limit-1);
+    final query = _client
+        .from('feed_posts')
+        .select(_postSelection)
+        .inFilter('business_id', ids);
+    final rows = await query
+        .order('created_at', ascending: false)
+        .order('id', ascending: false)
+        .range(offset, offset + limit - 1);
     return _mapRows(rows);
   }
 
@@ -125,7 +147,8 @@ class KuaforumFeedRepository {
     return _mapRows(rows);
   }
 
-  Future<List<KuaforumFeedPost>> fetchFollowingFeed({int limit = 40,int offset=0}) async {
+  Future<List<KuaforumFeedPost>> fetchFollowingFeed(
+      {int limit = 40, int offset = 0}) async {
     final follows = await _client
         .from('feed_follows')
         .select('followed_user_id,followed_business_id')
@@ -153,14 +176,16 @@ class KuaforumFeedRepository {
         .from('feed_posts')
         .select(_postSelection)
         .or(filters.join(','))
-        .order('created_at', ascending: false).order('id',ascending:false)
-        .range(offset,offset+limit-1);
+        .order('created_at', ascending: false)
+        .order('id', ascending: false)
+        .range(offset, offset + limit - 1);
     return _mapRows(rows);
   }
 
   Future<void> followUser(String userId) async {
     if (userId == _userId) {
-      throw const PostgrestException(message: 'Kendi hesabını takip edemezsin.');
+      throw const PostgrestException(
+          message: 'Kendi hesabını takip edemezsin.');
     }
     await _client.from('feed_follows').upsert(
       {'follower_user_id': _userId, 'followed_user_id': userId},
@@ -220,11 +245,14 @@ class KuaforumFeedRepository {
     final userId = _userId;
     final trimmedCaption = caption.trim();
     if (trimmedCaption.length > 500) {
-      throw const PostgrestException(message: 'Açıklama en fazla 500 karakter olabilir.');
+      throw const PostgrestException(
+          message: 'Açıklama en fazla 500 karakter olabilir.');
     }
 
     final profile = await loadAccountStatus(_client);
-    if (profile == null || profile['is_blocked'] == true || profile['is_admin'] == true) {
+    if (profile == null ||
+        profile['is_blocked'] == true ||
+        profile['is_admin'] == true) {
       throw const PostgrestException(
         message: 'Bu hesap paylaşım yapma yetkisine sahip değil.',
       );
@@ -275,7 +303,8 @@ class KuaforumFeedRepository {
       'mp4' => 'video/mp4',
       'mov' => 'video/quicktime',
       _ => throw const PostgrestException(
-          message: 'Desteklenmeyen dosya türü. JPG, PNG, WEBP, MP4 veya MOV seç.',
+          message:
+              'Desteklenmeyen dosya türü. JPG, PNG, WEBP, MP4 veya MOV seç.',
         ),
     };
 
@@ -299,8 +328,12 @@ class KuaforumFeedRepository {
         'media_url': objectPath,
         'media_type': isVideo ? 'video' : 'image',
       });
-    } catch (_) {
-      await _client.storage.from('salon-feed').remove([objectPath]);
+    } on PostgrestException catch (error) {
+      // A lost HTTP response can follow a successful insert. Only remove
+      // the upload on a definite database rejection.
+      if (RegExp(r'^[0-9A-Z]{5}$').hasMatch(error.code ?? '')) {
+        await _client.storage.from('salon-feed').remove([objectPath]);
+      }
       rethrow;
     }
   }
@@ -320,7 +353,8 @@ class KuaforumFeedRepository {
       throw const PostgrestException(message: 'Yorum boş olamaz.');
     }
     if (trimmed.length > 1000) {
-      throw const PostgrestException(message: 'Yorum en fazla 1000 karakter olabilir.');
+      throw const PostgrestException(
+          message: 'Yorum en fazla 1000 karakter olabilir.');
     }
     await _client.from('feed_comments').insert({
       'post_id': postId,
@@ -355,19 +389,28 @@ class KuaforumFeedRepository {
 
   Future<List<KuaforumFeedPost>> _mapRows(List<dynamic> rows) async {
     final userId = _userId;
-    final result = <KuaforumFeedPost>[];
-    for (final raw in rows) {
-      final row = raw as Map<String, dynamic>;
-      final path = row['media_url'] as String;
-      final signedUrl = await _client.storage
+    if (rows.isEmpty) return const [];
+    final posts = rows.cast<Map<String, dynamic>>();
+    final paths = posts
+        .map((row) => row['media_url'])
+        .whereType<String>()
+        .where((path) => path.isNotEmpty)
+        .toSet()
+        .toList();
+    final urls = <String, String>{};
+    if (paths.isNotEmpty) {
+      final signed = await _client.storage
           .from('salon-feed')
-          .createSignedUrl(path, 3600);
-      result.add(KuaforumFeedPost.fromJson(
-        row,
-        currentUserId: userId,
-        signedMediaUrl: signedUrl,
-      ));
+          .createSignedUrlsResult(paths, 3600);
+      for (final item in signed.whereType<SignedUrlSuccess>()) {
+        urls[item.path] = item.signedUrl;
+      }
     }
-    return result;
+    return [
+      for (final row in posts)
+        KuaforumFeedPost.fromJson(row,
+            currentUserId: userId,
+            signedMediaUrl: urls[row['media_url']] ?? ''),
+    ];
   }
 }

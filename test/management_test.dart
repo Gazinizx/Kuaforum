@@ -144,4 +144,51 @@ void main() {
     await tester.pumpAndSettle();
     expect(calls, 1);
   });
+
+  testWidgets(
+      'Saatleri birden fazla güne kopyalar ve kapalı yap seçeneğini ayırır',
+      (tester) async {
+    await open(
+        tester,
+        const SalonHoursEditor(
+            day: 7, previous: {'opens': 540, 'closes': 1140}));
+    expect(find.text('Kapalı yap'), findsOneWidget);
+    await tester.tap(find.text('Diğer günlere uygula'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Pazartesi'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pazartesi'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kapalı yap'), findsNothing);
+    await save(tester);
+    expect(result, {
+      'opens': 540,
+      'closes': 1140,
+      'days': [1, 7]
+    });
+  });
+
+  testWidgets('Çalışanın tam gün izni ertesi gün için Türkiye saatinde başlar',
+      (tester) async {
+    await open(
+        tester, const SalonLeaveEditor(staff: {'x': 'Deniz'}, employee: true));
+    await tester.tap(find.text('Tüm gün'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextFormField), findsNothing);
+    await save(tester);
+    final from = DateTime.parse(result!['starts_at']);
+    final to = DateTime.parse(result!['ends_at']);
+    expect(from.isAfter(DateTime.now()), isTrue);
+    expect(from.hour, 21);
+    expect(to.difference(from), const Duration(days: 1));
+  });
+  testWidgets('Başvuruda adı ve adresi birlikte doğrular', (tester) async {
+    await open(tester,
+        const SalonDetailsEditor(name: '', address: '', application: true));
+    await tester.tap(find.text('Başvuruyu gönder'));
+    await tester.pumpAndSettle();
+    expect(find.text('En az 2 karakter girin.'), findsOneWidget);
+    expect(find.text('En az 5 karakter girin.'), findsOneWidget);
+    expect(result, isNull);
+  });
 }

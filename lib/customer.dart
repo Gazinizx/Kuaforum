@@ -5,13 +5,14 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'data/kuaforum_feed_repository.dart';
-import 'main.dart' show InlineFeedVideo;
+import 'main.dart' show InlineFeedVideo, ChatPage;
+import 'data/kuaforum_messaging_repository.dart';
 import 'salon_theme.dart';
 
 typedef _Row = Map<String, dynamic>;
 typedef SalonInfo = ({_Row salon, List<_Row> staff, List<_Row> reviews});
-const _accent = Color(0xff8e2947);
-const _blush = Color(0xfff7dde3);
+const _accent = salonWine;
+const _blush = salonRose;
 const _weekdays = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
 const _months = [
   'Oca',
@@ -249,19 +250,23 @@ class _SalonSearchState extends State<SalonSearch> {
   _Sort _sort = _Sort.name;
   Timer? _timer;
 
+  @override
+  void initState() {
+    super.initState();
+    _tick();
+  }
+
   void _tick() {
     final now = DateTime.now();
     _timer = Timer(
         Duration(milliseconds: 60000 - now.millisecondsSinceEpoch % 60000), () {
-      if (_openOnly) {
-        setState(() {});
-        _tick();
-      }
+      if (!mounted) return;
+      setState(() {});
+      _tick();
     });
   }
 
   void _clear() {
-    _timer?.cancel();
     _search.clear();
     setState(() {
       _onlyFavorites = false;
@@ -318,7 +323,8 @@ class _SalonSearchState extends State<SalonSearch> {
     }
   }
 
-  Widget _card(_Row salon, List<_Row> services) {
+  Widget _card(_Row salon, List<_Row> services, DateTime now) {
+    final open = salonOpenAt(salon, now);
     final id = salon['id'] as String;
     final closed = salon['is_temporarily_closed'] == true;
     final logo = salon['logo_url'] as String?;
@@ -338,20 +344,27 @@ class _SalonSearchState extends State<SalonSearch> {
       margin: const EdgeInsets.only(bottom: 10),
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        leading: CircleAvatar(
-          backgroundColor: _blush,
-          child: logo == null || logo.isEmpty
-              ? icon
-              : ClipOval(
-                  child: Image.network(
-                    logo,
-                    width: 40,
-                    height: 40,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => icon,
-                  ),
-                ),
-        ),
+        leading: Tooltip(
+            message: open ? 'Şu an açık' : name,
+            child: Badge(
+                alignment: Alignment.bottomRight,
+                isLabelVisible: open,
+                smallSize: 11,
+                backgroundColor: const Color(0xff216343),
+                child: CircleAvatar(
+                  backgroundColor: _blush,
+                  child: logo == null || logo.isEmpty
+                      ? icon
+                      : ClipOval(
+                          child: Image.network(
+                            logo,
+                            width: 40,
+                            height: 40,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => icon,
+                          ),
+                        ),
+                ))),
         title: Text(
           salon['name'],
           style: const TextStyle(
@@ -435,7 +448,8 @@ class _SalonSearchState extends State<SalonSearch> {
               itemCount: rows.length + 1,
               itemBuilder: (context, index) {
                 if (index > 0)
-                  return _card(rows[index - 1].salon, rows[index - 1].services);
+                  return _card(
+                      rows[index - 1].salon, rows[index - 1].services, now);
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -476,8 +490,6 @@ class _SalonSearchState extends State<SalonSearch> {
                             label: const Text('Şu an açık'),
                             selected: _openOnly,
                             onSelected: (v) {
-                              _timer?.cancel();
-                              if (v) _tick();
                               setState(() => _openOnly = v);
                             }),
                         PopupMenuButton<_Sort>(
@@ -566,6 +578,34 @@ class _SalonDetailState extends State<SalonDetail> {
   late DateTime _day = _today;
   bool _saving = false;
 
+  bool _openingChat = false;
+
+  Future<void> _contactSalon() async {
+    if (_openingChat || _saving) return;
+    setState(() => _openingChat = true);
+    try {
+      final info = await _data;
+      if (!mounted) return;
+      final id = await KuaforumMessagingRepository()
+          .startBusinessConversation(widget.businessId);
+      if (!mounted) return;
+      await Navigator.push(
+          context,
+          MaterialPageRoute<void>(
+              builder: (_) => ChatPage(
+                  conversationId: id,
+                  title: info.salon['name'],
+                  subtitle: 'Salon')));
+    } catch (_) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content:
+                Text('Salonla sohbet başlatılamadı. Lütfen tekrar dene.')));
+    } finally {
+      if (mounted) setState(() => _openingChat = false);
+    }
+  }
+
   void _reload() {
     setState(() {
       _today = _istanbul(DateTime.now());
@@ -604,6 +644,43 @@ class _SalonDetailState extends State<SalonDetail> {
     });
   }
 
+  Future<void> _chooseDay(SalonInfo info) async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: _day,
+      firstDate: _today,
+      lastDate: _today.add(const Duration(days: 90)),
+      currentDate: _today,
+      helpText: 'Randevu günü',
+      cancelText: 'Vazgeç',
+      confirmText: 'Saatleri gör',
+    );
+    if (date == null || !mounted) return;
+    final chosen = DateTime.utc(date.year, date.month, date.day);
+    _update(info.staff, day: chosen);
+    // Keep the selected date visible even when it is several weeks ahead.
+    final index = chosen
+        .difference(DateTime.utc(_today.year, _today.month, _today.day))
+        .inDays;
+    if (_dateController.hasClients) {
+      await _dateController.animateTo(
+          (index * _dateWidth)
+              .clamp(0.0, _dateController.position.maxScrollExtent)
+              .toDouble(),
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut);
+    }
+  }
+
+  final _dateController = ScrollController(keepScrollOffset: false);
+  double get _dateWidth => 32 + MediaQuery.textScalerOf(context).scale(68);
+
+  @override
+  void dispose() {
+    _dateController.dispose();
+    super.dispose();
+  }
+
   Future<void> _confirm(SalonInfo info, DateTime start) async {
     final service = _service!;
     final staff = info.staff.firstWhere((row) => row['id'] == _staffId);
@@ -612,8 +689,26 @@ class _SalonDetailState extends State<SalonDetail> {
       builder: (ctx) => AlertDialog(
         scrollable: true,
         title: const Text('Randevu bilgileri'),
-        content: Text(
-          "${info.salon['name']}\n${service['name']} • ${staff['name']}\n${_date(_day)} · ${salonSlotLabel(start)} (TSİ)\n${service['minutes']} dk • ${_price(service['price'])}\n\nRandevu durumunu Randevular bölümünde görebilirsin.",
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(info.salon['name'],
+                style: Theme.of(ctx).textTheme.titleMedium),
+            Text("${service['name']} • ${staff['name']}"),
+            const Divider(height: 24),
+            Text('${_date(_day)} ${_day.year}',
+                style: const TextStyle(fontWeight: FontWeight.w600)),
+            Text(
+                '${salonSlotLabel(start)} – ${salonSlotLabel(start.add(Duration(minutes: service['minutes'])))} (TSİ)'),
+            const SizedBox(height: 8),
+            Text("${service['minutes']} dk • ${_price(service['price'])}",
+                style: const TextStyle(
+                    color: salonWine, fontWeight: FontWeight.bold)),
+            const Divider(height: 24),
+            const Text('Randevunun durumunu takvimden takip edebilirsin.',
+                style: TextStyle(fontSize: 14)),
+          ],
         ),
         actions: [
           TextButton(
@@ -688,46 +783,52 @@ class _SalonDetailState extends State<SalonDetail> {
     );
   }
 
-  Widget _dates(SalonInfo info) => SizedBox(
-        height: 38 + MediaQuery.textScalerOf(context).scale(44),
-        child: ListView.separated(
-          key: ValueKey(_isoDay(_today)),
-          scrollDirection: Axis.horizontal,
-          itemCount: 91,
-          separatorBuilder: (_, __) => const SizedBox(width: 8),
-          itemBuilder: (_, index) {
-            final date = _today.add(Duration(days: index));
-            final selected = _isoDay(date) == _isoDay(_day);
-            return Material(
-              color: selected ? _accent : Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              child: InkWell(
+  Widget _dates(SalonInfo info) {
+    final width = _dateWidth;
+    return SizedBox(
+      height: 38 + MediaQuery.textScalerOf(context).scale(44),
+      child: ListView.builder(
+        key: ValueKey(_isoDay(_today)),
+        controller: _dateController,
+        scrollDirection: Axis.horizontal,
+        itemExtent: width,
+        itemCount: 91,
+        itemBuilder: (_, index) {
+          final date = _today.add(Duration(days: index));
+          final selected = _isoDay(date) == _isoDay(_day);
+          return Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Material(
+                color: selected ? _accent : Colors.white,
                 borderRadius: BorderRadius.circular(16),
-                onTap: () => _update(info.staff, day: date),
-                child: Semantics(
-                  selected: selected,
-                  label: '${_date(date)} ${date.year}',
-                  excludeSemantics: true,
-                  button: true,
-                  child: Center(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      child: Text(
-                        "${index == 0 ? 'Bugün' : _weekdays[date.weekday - 1]}\n${date.day} ${_months[date.month - 1]}",
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          color: selected ? Colors.white : _accent,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: () => _update(info.staff, day: date),
+                  child: Semantics(
+                    selected: selected,
+                    label: '${_date(date)} ${date.year}',
+                    excludeSemantics: true,
+                    button: true,
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Text(
+                          "${index == 0 ? 'Bugün' : _weekdays[date.weekday - 1]}\n${date.day} ${_months[date.month - 1]}",
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: selected ? Colors.white : _accent,
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            );
-          },
-        ),
-      );
+              ));
+        },
+      ),
+    );
+  }
 
   Widget _available(SalonInfo info) => FutureBuilder<List<DateTime>>(
         future: _slots,
@@ -800,19 +901,43 @@ class _SalonDetailState extends State<SalonDetail> {
           !info.staff.any((p) => p['id'] == widget.staffId))
         const Text('Paylaşımı yapan uzman bu salonda randevu almıyor.'),
       if (_slots != null) ...[
-        _title('Gün seç'),
+        const SizedBox(height: 12),
+        Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              const Text('Gün seç',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              TextButton.icon(
+                icon: const Icon(Icons.calendar_month_outlined, size: 20),
+                label: const Text('Takvimden seç'),
+                onPressed: () => _chooseDay(info),
+              )
+            ]),
         _dates(info),
-        _title('Uygun saatler (TSİ)'),
+        _title('${_date(_day)} • Uygun saatler (TSİ)'),
         _available(info),
       ],
     ];
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => Theme(
+      data: salonTheme(),
+      child: Scaffold(
         appBar: AppBar(
-          title: const Text('Salon ve randevu'),
+          title: const FittedBox(
+              fit: BoxFit.scaleDown, child: Text('Salon ve randevu')),
           actions: [
+            IconButton(
+              tooltip: 'Salona mesaj gönder',
+              icon: _openingChat
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.chat_bubble_outline_rounded),
+              onPressed: _saving || _openingChat ? null : _contactSalon,
+            ),
             IconButton(
               onPressed: _saving ? null : _reload,
               icon: const Icon(Icons.refresh),
@@ -903,7 +1028,7 @@ class _SalonDetailState extends State<SalonDetail> {
             );
           },
         ),
-      );
+      ));
 }
 
 class _Portfolio extends StatefulWidget {
@@ -936,66 +1061,76 @@ class _PortfolioState extends State<_Portfolio> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(title: const Text('Son çalışmalar')),
-      body: Column(children: [
-        SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(children: [
-              ChoiceChip(
-                  label: const Text('Tüm salon'),
-                  selected: _selected == null,
-                  onSelected: (_) => _select(null)),
-              for (final person in widget.staff)
-                Padding(
-                    padding: const EdgeInsets.only(left: 8),
-                    child: ChoiceChip(
-                        label: Text(person['name']),
-                        selected: _selected == person['id'],
-                        onSelected: (_) => _select(person['id'])))
-            ])),
-        Expanded(
-            child: FutureBuilder<List<KuaforumFeedPost>>(
-                future: _posts,
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState != ConnectionState.done)
-                    return const Center(child: CircularProgressIndicator());
-                  if (snapshot.hasError)
-                    return _retry(
-                        'Çalışmalar yüklenemedi.', () => _select(_selected));
-                  final posts = snapshot.requireData;
-                  if (posts.isEmpty)
-                    return const Center(child: Text('Henüz paylaşım yok.'));
-                  return ListView.builder(
-                      key: ValueKey(_selected),
-                      padding: const EdgeInsets.all(12),
-                      itemCount: posts.length,
-                      itemBuilder: (_, index) {
-                        final post = posts[index];
-                        return Card(
-                            key: ValueKey(post.id),
-                            clipBehavior: Clip.antiAlias,
-                            color: Colors.white,
-                            child: Column(children: [
-                              if (post.isVideo)
-                                InlineFeedVideo(url: post.mediaUrl)
-                              else
-                                Image.network(post.mediaUrl,
-                                    width: double.infinity,
-                                    height: 285,
-                                    fit: BoxFit.contain,
-                                    errorBuilder: (_, __, ___) =>
-                                        const SizedBox(
-                                            height: 100,
-                                            child: Center(
-                                                child: Text(
-                                                    'Görsel yüklenemedi.')))),
-                              ListTile(
-                                  title: Text(post.authorName),
-                                  subtitle: Text(post.caption))
-                            ]));
-                      });
-                })),
-      ]));
+  Widget build(BuildContext context) => Theme(
+      data: salonTheme(),
+      child: Scaffold(
+          appBar: AppBar(title: const Text('Son çalışmalar')),
+          body: Column(children: [
+            SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(children: [
+                  ChoiceChip(
+                      label: const Text('Tüm salon'),
+                      selected: _selected == null,
+                      onSelected: (_) => _select(null)),
+                  for (final person in widget.staff)
+                    Padding(
+                        padding: const EdgeInsets.only(left: 8),
+                        child: ChoiceChip(
+                            label: Text(person['name']),
+                            selected: _selected == person['id'],
+                            onSelected: (_) => _select(person['id'])))
+                ])),
+            Expanded(
+                child: FutureBuilder<List<KuaforumFeedPost>>(
+                    future: _posts,
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState != ConnectionState.done)
+                        return const Center(child: CircularProgressIndicator());
+                      if (snapshot.hasError)
+                        return _retry('Çalışmalar yüklenemedi.',
+                            () => _select(_selected));
+                      final posts = snapshot.requireData;
+                      if (posts.isEmpty)
+                        return const SingleChildScrollView(
+                            child: SalonEmpty('Henüz paylaşım yok.',
+                                Icons.collections_outlined));
+                      return ListView.builder(
+                          key: ValueKey(_selected),
+                          padding: const EdgeInsets.all(12),
+                          itemCount: posts.length,
+                          itemBuilder: (_, index) {
+                            final post = posts[index];
+                            return Card(
+                                key: ValueKey(post.id),
+                                clipBehavior: Clip.antiAlias,
+                                color: Colors.white,
+                                child: Column(children: [
+                                  if (post.mediaUrl.isEmpty)
+                                    const SizedBox(
+                                        height: 120,
+                                        child: Center(
+                                            child:
+                                                Text('Medya kullanılamıyor.')))
+                                  else if (post.isVideo)
+                                    InlineFeedVideo(url: post.mediaUrl)
+                                  else
+                                    Image.network(post.mediaUrl,
+                                        width: double.infinity,
+                                        height: 285,
+                                        fit: BoxFit.contain,
+                                        errorBuilder: (_, __, ___) =>
+                                            const SizedBox(
+                                                height: 100,
+                                                child: Center(
+                                                    child: Text(
+                                                        'Görsel yüklenemedi.')))),
+                                  ListTile(
+                                      title: Text(post.authorName),
+                                      subtitle: Text(post.caption))
+                                ]));
+                          });
+                    })),
+          ])));
 }

@@ -55,4 +55,35 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Bu dönemde randevu yok.'), findsOneWidget);
   });
+
+  testWidgets(
+      'Hızlı rapor filtreleri Türkiye saatini ve hafta sınırlarını kullanır',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: SalonReports(
+                clock: () => DateTime.parse('2026-01-01T21:05:00Z'),
+                load: () async => [
+                      appointment('Ada', 'completed', 100),
+                      {
+                        ...appointment('Naz', 'completed', 50),
+                        'starts_at': '2025-12-31T18:00:00Z'
+                      },
+                      {
+                        ...appointment('Ece', 'completed', 20),
+                        'starts_at': '2026-01-04T21:10:00Z'
+                      },
+                    ]))));
+    await tester.pumpAndSettle();
+    for (final entry in {
+      'Bugün': '100,00 ₺',
+      'Bu hafta': '150,00 ₺',
+      'Bu ay': '120,00 ₺',
+      'Tüm tarihler': '170,00 ₺'
+    }.entries) {
+      await tester.tap(find.text(entry.key));
+      await tester.pumpAndSettle();
+      expect(find.text(entry.value), findsOneWidget);
+    }
+  });
 }

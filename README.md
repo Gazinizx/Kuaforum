@@ -2,6 +2,13 @@
 
 Kadın kuaförleri için premium salon keşif, randevu ve sosyal paylaşım uygulaması.
 
+## Sürüm 1.1
+
+- Salon sayfasında sohbet simgesiyle işletmeye ulaşılabilir. Sohbetler gün ve saat bilgisiyle listelenir. Mesajlar ekranı açıkken yeni mesajlar listeyi yeniler.
+- Bildirim zili okunmamış kayıt sayısını gösterir. Bildirimler toplu olarak okundu işaretlenebilir.
+- İşletme birden çok günün çalışma saatlerini birlikte belirleyebilir. Çalışan tam gün izin isteyebilir.
+- Test paketi ve mağaza paketi farklı anahtarlarla imzalanır. Mağaza imzası yalnızca Android APK and AAB iş akışında kullanılır.
+
 ## Salon ve randevu dalı
 
 Bu dal mevcut e-posta ile giriş, kayıt, oturum kodunu korur. İstemci, aşağıdaki veritabanı güncellemelerini gerektirir. Yalnızca uygulamayı güncellemek yeterli değildir.
@@ -20,7 +27,7 @@ Bu dal mevcut e-posta ile giriş, kayıt, oturum kodunu korur. İstemci, aşağ�
 
 Önce mevcut Supabase projesinin izole bir test kopyasında doğrulayın. Bu depo üretim şemasının tamamını içermiyor. Mevcut profiles, employees, businesses, feed_posts ve mesajlaşma tabloları ile depolama ve rol politikaları gereklidir. Özellikle profiles.account_type değerlerini, çalışan ve salon ekleme için zorunlu sütunları, işletme durumlarını ve mevcut görünürlük politikalarını karşılaştırın. Geçici kapatma için önceki set_business_temporarily_closed fonksiyonu gerekir.
 
-1. Mevcut randevu, hizmet, çalışma saatleri, bildirim ve sohbet tablolarını kullanan iki 20261230 güncellemesini sırasıyla henüz güncellenmemiş test kopyasında uygulayın. supabase/tests/legacy yalnızca eski testlere aittir. private şemasını API üzerinden erişime açmayın.
+1. Mevcut randevu, hizmet, çalışma saatleri, bildirim ve sohbet tablolarını kullanan üç 20261230 güncellemesini sırasıyla henüz güncellenmemiş test kopyasında uygulayın. supabase/tests/legacy yalnızca eski testlere aittir. private şemasını API üzerinden erişime açmayın.
 2. Dört ayrı test hesabıyla başvuru, onay, çalışma saatleri, hizmet, ekip daveti ve müşteri rezervasyonu akışını deneyin. İki ayrı oturumdan aynı saati talep ederek tek randevu oluştuğunu ve yalnızca ilgili hesapların takvimde görebildiğini doğrulayın.
 3. Saat değişikliği, iptal, yeniden rezervasyon, izin, tamamlanma ve yorum adımlarını doğrulayın. Uygulama sürümünden önce veritabanı değişiklikleri hazır olmalıdır.
 
@@ -32,7 +39,7 @@ for f in supabase/tests/{booking,operations}_fixture.sql supabase/tests/live/{fi
 done
 ```
 
-Salon checks iş akışı izole PostgreSQL testlerini ve Android debug derlemesini çalıştırır. Dağıtım veya canlı veritabanına bağlantı yapmaz.
+Salon checks iş akışı izole PostgreSQL testlerini ve Android için test imzalı release derlemesini çalıştırır. Dağıtım veya canlı veritabanına bağlantı yapmaz.
 
 ## Android test derlemesi
 
@@ -41,6 +48,8 @@ GitHub Actions, her `main` güncellemesinde Android platform dosyalarını oluş
 Yerel derleme komutları:
 
 ```bash
+flutter create . --platforms=android --org com.gazinizx --no-pub
+bash tool/android/prepare.sh
 flutter pub get
 flutter analyze
 flutter test

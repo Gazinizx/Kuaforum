@@ -42,13 +42,14 @@ jobs:
         with:
           channel: stable
       - run: flutter create . --platforms=android --org com.gazinizx --no-pub
+      - run: bash tool/android/prepare.sh
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
-      - run: flutter build apk --debug
+      - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
-          name: kuaforum-salon-debug
-          path: build/app/outputs/flutter-apk/app-debug.apk
+          name: kuaforum-salon-test
+          path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 7

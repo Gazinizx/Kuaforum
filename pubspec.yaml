@@ -1,11 +1,13 @@
 name: kuaforum
-description: Kuaförüm premium multi-role app UI prototype
+description: Kuaförüm salon yönetimi ve randevu uygulaması
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.1.0+2
 environment:
   sdk: '>=3.3.0 <4.0.0'
 dependencies:
   flutter:
+    sdk: flutter
+  flutter_localizations:
     sdk: flutter
   cupertino_icons: ^1.0.8
   image_picker: ^1.1.2

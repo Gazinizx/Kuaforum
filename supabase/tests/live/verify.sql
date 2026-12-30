@@ -9,7 +9,8 @@ begin
  for u in select jsonb_array_elements_text(current_setting('test.salon_ids')::jsonb) loop
   perform set_config('request.jwt.claim.sub',u,true);
   perform public.get_my_account_status();
-  perform public.salon_appointments();
+  perform public.salon_reschedule_slots((a->>'id')::uuid,(now() at time zone 'Europe/Istanbul')::date+1)
+    from jsonb_array_elements(public.salon_appointments()) a;
   perform count(*) from public.salon_notifications;
   perform count(*) from public.salon_favorites;
   perform count(*) from public.salon_inbox();

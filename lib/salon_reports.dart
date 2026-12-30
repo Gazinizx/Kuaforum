@@ -36,7 +36,8 @@ Map<String, List<RowData>> _group(Iterable<RowData> records, String field) {
 }
 
 class SalonReports extends StatefulWidget {
-  const SalonReports({super.key, this.load = _loadOwned});
+  const SalonReports({super.key, this.load = _loadOwned, this.clock});
+  final DateTime Function()? clock;
   final Future<List<RowData>> Function() load;
 
   @override
@@ -54,8 +55,9 @@ class _SalonReportsState extends State<SalonReports> {
     super.dispose();
   }
 
+  DateTime get today => _turkishDay(widget.clock?.call() ?? DateTime.now());
+
   Future<void> pickDates() async {
-    final today = _turkishDay(DateTime.now());
     final selected = await showDateRangePicker(
         context: context,
         firstDate: DateTime(2000),
@@ -97,6 +99,18 @@ class _SalonReportsState extends State<SalonReports> {
         };
         final selected = names.containsKey(salon) ? salon : null;
         final range = dates;
+        final current = today;
+        final monday = DateTime(
+            current.year, current.month, current.day - current.weekday + 1);
+        final periods = {
+          'Bugün': DateTimeRange(start: current, end: current),
+          'Bu hafta': DateTimeRange(
+              start: monday,
+              end: DateTime(monday.year, monday.month, monday.day + 6)),
+          'Bu ay': DateTimeRange(
+              start: DateTime(current.year, current.month),
+              end: DateTime(current.year, current.month + 1, 0)),
+        };
         final filtered = data.where((a) {
           if (selected != null && selected != a['business_id']) return false;
           if (range == null) return true;
@@ -130,9 +144,21 @@ class _SalonReportsState extends State<SalonReports> {
                   const DropdownMenuItem(
                       value: '', child: Text('Tüm salonlar')),
                   for (final e in names.entries)
-                    DropdownMenuItem(value: e.key, child: Text(e.value)),
+                    DropdownMenuItem(
+                        value: e.key,
+                        child: Text(e.value,
+                            maxLines: 1, overflow: TextOverflow.ellipsis)),
                 ],
                 onChanged: (v) => setState(() => salon = v)),
+          Wrap(spacing: 8, children: [
+            for (final period in periods.entries)
+              ChoiceChip(
+                label: Text(period.key),
+                selected: range == period.value,
+                onSelected: (v) =>
+                    setState(() => dates = v ? period.value : null),
+              ),
+          ]),
           Wrap(
               spacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
@@ -167,7 +193,7 @@ class _SalonReportsState extends State<SalonReports> {
                               '${done.length} işlem • ${customers.length} müşteri • ${filtered.length} randevu'),
                           const SizedBox(height: 8),
                           const Text(
-                              'Randevudaki hizmet fiyatları esas alınır. Tahsilatlar takip edilmez.'),
+                              'Eski randevularda kayıtlı fiyat yoksa güncel hizmet bedeli kullanılır. Tahsilatlar takip edilmez.'),
                         ]))),
             Wrap(spacing: 8, children: [
               for (final status in [

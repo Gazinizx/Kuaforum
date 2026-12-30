@@ -230,32 +230,39 @@ class _SalonManagementState extends State<SalonManagement> {
       builder: (_) => SalonHoursEditor(day: day, previous: old),
     );
     if (hours == null) return;
-    await save(() => db.from('business_hours').upsert({
-          'business_id': id,
-          'weekday': day % 7,
-          'is_closed': hours.isEmpty,
-          if (hours.isNotEmpty) ...{
-            'opens_at': _clock(hours['opens']),
-            'closes_at': _clock(hours['closes'])
-          }
-        }, onConflict: 'business_id,weekday'));
+    if (hours.isEmpty) {
+      // Keep both time columns intact on a closed day.
+      await save(() => db
+          .from('business_hours')
+          .update({'is_closed': true})
+          .eq('business_id', id)
+          .eq('weekday', day % 7)
+          .select('weekday')
+          .single());
+      return;
+    }
+    final days = hours['days'] as List<int>? ?? [day];
+    await save(() => db.from('business_hours').upsert([
+          for (final weekday in days)
+            {
+              'business_id': id,
+              'weekday': weekday % 7,
+              'is_closed': false,
+              'opens_at': _clock(hours['opens']),
+              'closes_at': _clock(hours['closes']),
+            }
+        ], onConflict: 'business_id,weekday'));
   }
 
   Future<void> addLeave(_Schedule data) async {
     final leave = await showDialog<_Row>(
       context: context,
       builder: (_) => SalonLeaveEditor(
+        employee: widget.employee,
         staff: widget.employee ? {uid: data.team[uid] ?? 'Ben'} : data.team,
       ),
     );
     if (leave == null || !mounted) return;
-    if (widget.employee &&
-        !DateTime.parse(leave['starts_at']).isAfter(DateTime.now())) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content:
-              Text('İzin talebiniz için ileri bir başlangıç saati seçin.')));
-      return;
-    }
     await save(() => db.rpc('salon_add_leave', params: {
           'p_business_id': data.salon['id'],
           'p_staff_id': leave['staff_id'],
@@ -336,7 +343,9 @@ class _SalonManagementState extends State<SalonManagement> {
                             for (final s in data.salons)
                               DropdownMenuItem(
                                 value: s['id'] as String,
-                                child: Text(s['name']),
+                                child: Text(s['name'],
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis),
                               ),
                           ],
                           onChanged: (v) {
@@ -383,6 +392,8 @@ class _SalonManagementState extends State<SalonManagement> {
                           key: const PageStorageKey('content_cut'),
                           leading: const Icon(Icons.content_cut),
                           title: const Text('Hizmetler'),
+                          subtitle: Text(
+                              '${data.services.where((s) => s['active'] == true).length} etkin hizmet'),
                           children: [
                             if (!widget.employee)
                               TextButton.icon(
@@ -413,7 +424,8 @@ class _SalonManagementState extends State<SalonManagement> {
                           key: const PageStorageKey('schedule'),
                           leading: const Icon(Icons.schedule),
                           title: const Text('Çalışma saatleri'),
-                          subtitle: const Text('Türkiye saati'),
+                          subtitle: Text(
+                              '${data.hours.length} gün açık • Türkiye saati'),
                           children: [
                             for (int day = 1; day <= 7; day++)
                               ListTile(
@@ -441,6 +453,11 @@ class _SalonManagementState extends State<SalonManagement> {
                           title: Text(
                             widget.employee ? 'İzinlerim' : 'İzin ve mola',
                           ),
+                          subtitle: data.leave
+                                  .any((l) => l['status'] == 'pending')
+                              ? Text(
+                                  '${data.leave.where((l) => l['status'] == 'pending').length} talep onay bekliyor')
+                              : null,
                           children: [
                             TextButton.icon(
                               onPressed: data.team.isEmpty
@@ -496,6 +513,7 @@ class _SalonManagementState extends State<SalonManagement> {
                           key: const PageStorageKey('people_outline'),
                           leading: const Icon(Icons.people_outline),
                           title: const Text('Salon ekibi'),
+                          subtitle: Text('${data.team.length} uzman'),
                           children: [
                             for (final entry in data.team.entries)
                               SalonMemberTile(
@@ -657,6 +675,7 @@ class SalonHoursEditor extends StatefulWidget {
 
 class _SalonHoursEditorState extends State<SalonHoursEditor> {
   final form = GlobalKey<FormState>();
+  final extraDays = <int>{};
   late String opens = _clock(widget.previous?['opens'] ?? 540);
   late String closes = _clock(widget.previous?['closes'] ?? 1080);
   @override
@@ -688,12 +707,40 @@ class _SalonHoursEditorState extends State<SalonHoursEditor> {
                 },
               ),
               const SizedBox(height: 12),
+              ExpansionTile(
+                initiallyExpanded: false,
+                tilePadding: EdgeInsets.zero,
+                title: const Text('Diğer günlere uygula'),
+                subtitle: extraDays.isEmpty
+                    ? null
+                    : Text('${extraDays.length + 1} gün seçildi'),
+                children: [
+                  const Text(
+                      'Seçtiğin diğer günler de bu saatlerde açık olacak.'),
+                  Wrap(spacing: 6, children: [
+                    for (var day = 1; day <= 7; day++)
+                      if (day != widget.day)
+                        FilterChip(
+                          label: Text(_days[day - 1]),
+                          selected: extraDays.contains(day),
+                          onSelected: (selected) => setState(() {
+                            if (selected) {
+                              extraDays.add(day);
+                            } else {
+                              extraDays.remove(day);
+                            }
+                          }),
+                        )
+                  ]),
+                ],
+              ),
+              const SizedBox(height: 8),
               const Text('Mevcut randevular bu değişiklikten etkilenmez.'),
             ],
           ),
         ),
         actions: [
-          if (widget.previous != null)
+          if (widget.previous != null && extraDays.isEmpty)
             TextButton(
               onPressed: () => Navigator.pop(context, <String, dynamic>{}),
               child: const Text('Kapalı yap'),
@@ -705,6 +752,8 @@ class _SalonHoursEditorState extends State<SalonHoursEditor> {
                 Navigator.pop(context, <String, dynamic>{
                   'opens': _parseHours(opens),
                   'closes': _parseHours(closes, midnight: true),
+                  if (extraDays.isNotEmpty)
+                    'days': [widget.day, ...extraDays]..sort(),
                 });
             },
             child: const Text('Kaydet'),
@@ -714,7 +763,9 @@ class _SalonHoursEditorState extends State<SalonHoursEditor> {
 }
 
 class SalonLeaveEditor extends StatefulWidget {
-  const SalonLeaveEditor({super.key, required this.staff});
+  const SalonLeaveEditor(
+      {super.key, required this.staff, this.employee = false});
+  final bool employee;
   final Map<String, String> staff;
   @override
   State<SalonLeaveEditor> createState() => _SalonLeaveEditorState();
@@ -727,9 +778,12 @@ class _SalonLeaveEditorState extends State<SalonLeaveEditor> {
     return DateTime(now.year, now.month, now.day);
   }
 
-  late DateTime start = today;
+  late DateTime start = widget.employee
+      ? DateTime(today.year, today.month, today.day + 1)
+      : today;
   late DateTime end = start;
   String opens = '09:00', closes = '18:00';
+  bool allDay = false;
   String? error;
 
   Future<void> chooseDate(bool first) async {
@@ -761,8 +815,8 @@ class _SalonLeaveEditorState extends State<SalonLeaveEditor> {
       ).add(Duration(minutes: minutes)).subtract(_istanbulOffset);
 
   void submit() {
-    final from = _parseHours(opens);
-    final to = _parseHours(closes, midnight: true);
+    final from = allDay ? 0 : _parseHours(opens);
+    final to = allDay ? 1440 : _parseHours(closes, midnight: true);
     if (from == null || to == null) {
       setState(() => error = 'Saatleri 09:00 biçiminde girin.');
       return;
@@ -770,6 +824,11 @@ class _SalonLeaveEditorState extends State<SalonLeaveEditor> {
     final a = utcTime(start, from), b = utcTime(end, to);
     if (!b.isAfter(a)) {
       setState(() => error = 'Bitiş, başlangıçtan sonra olmalı.');
+      return;
+    }
+    if (widget.employee && !a.isAfter(DateTime.now().toUtc())) {
+      setState(
+          () => error = 'İzin talebi için ileri bir başlangıç saati seçin.');
       return;
     }
     if (!b.isAfter(DateTime.now().toUtc())) {
@@ -807,27 +866,39 @@ class _SalonLeaveEditorState extends State<SalonLeaveEditor> {
                   if (v != null) setState(() => staff = v);
                 },
               ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: allDay,
+                title: const Text('Tüm gün'),
+                onChanged: (v) => setState(() {
+                  allDay = v;
+                  error = null;
+                }),
+              ),
               TextButton(
                 onPressed: () => chooseDate(true),
                 child: Text('Başlangıç · ${_date(start)}'),
               ),
-              TextFormField(
-                initialValue: opens,
-                onChanged: (v) => opens = v,
-                decoration: const InputDecoration(labelText: 'Başlangıç saati'),
-              ),
+              if (!allDay)
+                TextFormField(
+                  initialValue: opens,
+                  onChanged: (v) => opens = v,
+                  decoration:
+                      const InputDecoration(labelText: 'Başlangıç saati'),
+                ),
               TextButton(
                 onPressed: () => chooseDate(false),
                 child: Text('Bitiş · ${_date(end)}'),
               ),
-              TextFormField(
-                initialValue: closes,
-                onChanged: (v) => closes = v,
-                decoration: const InputDecoration(labelText: 'Bitiş saati'),
-              ),
+              if (!allDay)
+                TextFormField(
+                  initialValue: closes,
+                  onChanged: (v) => closes = v,
+                  decoration: const InputDecoration(labelText: 'Bitiş saati'),
+                ),
               const SizedBox(height: 8),
               const Text(
-                'Türkiye saatini kullanın. Tüm gün için 00:00 – 24:00 girin.',
+                'Tarihler ve saatler Türkiye saatine göredir.',
               ),
               if (error != null)
                 Text(
@@ -846,7 +917,11 @@ class _SalonLeaveEditorState extends State<SalonLeaveEditor> {
 
 class SalonDetailsEditor extends StatefulWidget {
   const SalonDetailsEditor(
-      {super.key, required this.name, required this.address});
+      {super.key,
+      required this.name,
+      required this.address,
+      this.application = false});
+  final bool application;
   final String name;
   final String address;
 
@@ -861,7 +936,7 @@ class _SalonDetailsEditorState extends State<SalonDetailsEditor> {
   Widget build(BuildContext context) {
     return AlertDialog(
         scrollable: true,
-        title: const Text('Salon bilgileri'),
+        title: Text(widget.application ? 'Salon başvurusu' : 'Salon bilgileri'),
         content: Form(
             key: form,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -876,7 +951,8 @@ class _SalonDetailsEditorState extends State<SalonDetailsEditor> {
                   initialValue: widget.address,
                   maxLength: 180,
                   maxLines: 3,
-                  decoration: const InputDecoration(labelText: 'Adres'),
+                  decoration: const InputDecoration(
+                      labelText: 'Adres', hintText: 'İl, ilçe ve açık adres'),
                   validator: (v) =>
                       v!.trim().length < 5 ? 'En az 5 karakter girin.' : null,
                   onSaved: (v) => result['address'] = v!.trim()),
@@ -889,7 +965,7 @@ class _SalonDetailsEditorState extends State<SalonDetailsEditor> {
                 form.currentState!.save();
                 Navigator.pop(context, result);
               },
-              child: const Text('Kaydet'))
+              child: Text(widget.application ? 'Başvuruyu gönder' : 'Kaydet'))
         ]);
   }
 }

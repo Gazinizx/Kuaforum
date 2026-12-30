@@ -1,4 +1,5 @@
 import 'salon_theme.dart';
+import 'customer.dart' show SalonSearch;
 import 'package:flutter/material.dart';
 import 'data/kuaforum_feed_repository.dart';
 
@@ -165,13 +166,34 @@ class _FeedBrowserState extends State<FeedBrowser> {
                         Icons.collections_outlined,
                         hint: widget.following
                             ? 'Keşfet’ten yeni salonlar bulabilirsin.'
-                            : null)
-                  else if (results.isEmpty)
+                            : 'Salonların hizmetlerini ve uygun saatlerini inceleyebilirsin.'),
+                  if (posts.isEmpty)
+                    FilledButton.icon(
+                        icon: const Icon(Icons.storefront_outlined),
+                        label: const Text('Salonlara göz at'),
+                        onPressed: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                                builder: (_) => Theme(
+                                    data: salonTheme(),
+                                    child: Scaffold(
+                                        appBar: AppBar(
+                                            title: const Text('Salonlar')),
+                                        body: const SalonSearch())))))
+                  else if (results.isEmpty) ...[
                     SalonEmpty(
                         more
                             ? 'Yüklenen gönderilerde eşleşme yok.'
                             : 'Eşleşen gönderi bulunamadı.',
                         Icons.search_off_rounded),
+                    TextButton.icon(
+                        icon: const Icon(Icons.clear_all),
+                        label: const Text('Filtreleri temizle'),
+                        onPressed: () => setState(() {
+                              search.clear();
+                              videos = null;
+                            })),
+                  ],
                   if (more)
                     OutlinedButton.icon(
                         onPressed: () => fetch(),
