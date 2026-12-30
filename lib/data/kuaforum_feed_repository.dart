@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'account_status.dart';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -224,12 +225,8 @@ class KuaforumFeedRepository {
       throw const PostgrestException(message: 'Açıklama en fazla 500 karakter olabilir.');
     }
 
-    final profile = await _client
-        .from('profiles')
-        .select('account_type,is_admin,is_blocked')
-        .eq('id', userId)
-        .single();
-    if (profile['is_blocked'] == true || profile['is_admin'] == true) {
+    final profile = await loadAccountStatus(_client);
+    if (profile == null || profile['is_blocked'] == true || profile['is_admin'] == true) {
       throw const PostgrestException(
         message: 'Bu hesap paylaşım yapma yetkisine sahip değil.',
       );

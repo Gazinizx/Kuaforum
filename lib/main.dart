@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:video_player/video_player.dart';
+import 'data/account_status.dart';
 import 'data/kuaforum_feed_repository.dart';
 import 'data/kuaforum_messaging_repository.dart';
 
@@ -123,10 +124,7 @@ class _LoginEntryPageState extends State<LoginEntryPage> {
   Future<void> _openAccount(String userId) async {
     final client = Supabase.instance.client;
     try {
-      final profile = await client.from('profiles')
-          .select('account_type,is_admin,is_blocked')
-          .eq('id', userId)
-          .maybeSingle();
+      final profile = await loadAccountStatus(client);
       if (!mounted) return;
       if (profile == null) {
         await client.auth.signOut();
@@ -344,10 +342,7 @@ class RolePicker extends StatelessWidget {
       );
       final user = response.user;
       if (user == null) throw AuthException('Oturum açılamadı.');
-      final profile = await auth.from('profiles')
-          .select('account_type,is_admin,is_blocked')
-          .eq('id', user.id)
-          .maybeSingle();
+      final profile = await loadAccountStatus(auth);
       if (profile == null || profile['is_blocked'] == true) {
         await auth.auth.signOut();
         throw AuthException('Bu hesap uygulamaya erişemiyor.');
