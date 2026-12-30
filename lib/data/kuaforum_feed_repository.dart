@@ -66,7 +66,7 @@ class KuaforumFeedPost {
 
     return KuaforumFeedPost(
       id: json['id'] as String,
-      businessId: json['business_id'] as String,
+      businessId: json['business_id'] as String? ?? '',
       authorUserId: authorUserId,
       authorName: employeeName.isNotEmpty
           ? employeeName
@@ -103,12 +103,10 @@ class KuaforumFeedRepository {
   }
 
   Future<List<KuaforumFeedPost>> fetchDiscoverFeed({int limit = 40,int offset=0}) async {
-    final hidden = await _client.from('salon_discover_hidden').select('business_id');
-    var query = _client.from('feed_posts').select(_postSelection);
-    if (hidden.isNotEmpty) {
-      final ids = hidden.map((row) => row['business_id']).join(',');
-      query = query.not('business_id', 'in', '($ids)');
-    }
+    final featured = await _client.rpc<List>('get_discover_featured_businesses');
+    final ids = featured.map((v) => v['business_id'] as String).toList();
+    if (ids.isEmpty) return const [];
+    final query = _client.from('feed_posts').select(_postSelection).inFilter('business_id',ids);
     final rows = await query.order('created_at', ascending: false).order('id', ascending:false).range(offset,offset+limit-1);
     return _mapRows(rows);
   }

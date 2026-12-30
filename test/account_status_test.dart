@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kuaforum/data/account_status.dart';
+import 'package:kuaforum/data/kuaforum_messaging_repository.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
@@ -56,5 +57,14 @@ void main() {
       {'account_type': 'customer'}
     ];
     await expectLater(loadAccountStatus(client), throwsFormatException);
+  });
+
+  test('Direct chats load without a customer or employee relation', () async {
+    response = [
+      {'id': 'direct', 'employee_id': null, 'business_id': null}
+    ];
+    final repo = KuaforumMessagingRepository(client: client);
+    expect(await repo.fetchConversations(), response);
+    expect(paths, ['/rest/v1/rpc/salon_inbox']);
   });
 }

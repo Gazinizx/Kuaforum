@@ -8,10 +8,10 @@ class KuaforumMessagingRepository {
 
   String get _userId {
     final id = _client.auth.currentUser?.id;
-    if (id == null) throw const AuthException('Mesajlaşmak için giriş yapmalısın.');
+    if (id == null)
+      throw const AuthException('Mesajlaşmak için giriş yapmalısın.');
     return id;
   }
-
 
   Future<String> startBusinessConversation(String businessId) async {
     final result = await _client.rpc(
@@ -45,74 +45,13 @@ class KuaforumMessagingRepository {
   }
 
   Future<List<Map<String, dynamic>>> fetchConversations() async {
-    final rows = await _client
-        .from('conversations')
-        .select('id,business_id,employee_id,customer_id,updated_at,'
-            'businesses(name),employees(display_name,user_id)')
-        .order('updated_at', ascending: false);
-
-    if (rows.isEmpty) return const [];
-
-    final profileIds = <String>{};
-    for (final row in rows) {
-      profileIds.add(row['customer_id'] as String);
-      final employee = row['employees'];
-      if (employee is Map<String, dynamic> && employee['user_id'] is String) {
-        profileIds.add(employee['user_id'] as String);
-      }
-    }
-
-    final profiles = await _client
-        .from('public_profiles')
-        .select('id,full_name,avatar_url')
-        .inFilter('id', profileIds.toList());
-    final profileById = <String, Map<String, dynamic>>{
-      for (final profile in profiles)
-        profile['id'] as String: Map<String, dynamic>.from(profile),
-    };
-
-    final conversationIds = rows.map((row) => row['id'] as String).toList();
-    final messages = await _client
-        .from('messages')
-        .select('conversation_id,body,sender_id,created_at')
-        .inFilter('conversation_id', conversationIds)
-        .order('created_at', ascending: false)
-        .limit(500);
-    final latestByConversation = <String, Map<String, dynamic>>{};
-    for (final message in messages) {
-      latestByConversation.putIfAbsent(
-        message['conversation_id'] as String,
-        () => Map<String, dynamic>.from(message),
-      );
-    }
-
-    return rows.map((raw) {
-      final row = Map<String, dynamic>.from(raw);
-      final employee = row['employees'] is Map
-          ? Map<String, dynamic>.from(row['employees'] as Map)
-          : <String, dynamic>{};
-      final business = row['businesses'] is Map
-          ? Map<String, dynamic>.from(row['businesses'] as Map)
-          : <String, dynamic>{};
-      final customerId = row['customer_id'] as String;
-      final employeeUserId = employee['user_id'] as String?;
-      final peerIsCustomer = _userId != customerId;
-      final peerId = peerIsCustomer ? customerId : employeeUserId;
-      final peerProfile = peerId == null ? null : profileById[peerId];
-      row['peer_name'] = peerIsCustomer
-          ? (peerProfile?['full_name'] as String? ?? 'Müşteri')
-          : (employee['display_name'] as String? ??
-              business['name'] as String? ?? 'Çalışan');
-      row['business_name'] = business['name'] as String? ?? 'İşletme';
-      row['last_message'] =
-          latestByConversation[row['id']]?['body'] as String? ?? 'Sohbet başladı';
-      row['last_message_at'] =
-          latestByConversation[row['id']]?['created_at'] ?? row['updated_at'];
-      return row;
-    }).toList();
+    // Resolve the peer from conversation_participants, including direct chats.
+    final result = await _client.rpc<List>('salon_inbox');
+    return List<Map<String, dynamic>>.from(result);
   }
 
-  Future<List<Map<String, dynamic>>> fetchMessages(String conversationId) async {
+  Future<List<Map<String, dynamic>>> fetchMessages(
+      String conversationId) async {
     final rows = await _client
         .from('messages')
         .select('id,conversation_id,sender_id,body,created_at')
@@ -127,7 +66,8 @@ class KuaforumMessagingRepository {
       throw const PostgrestException(message: 'Mesaj boş olamaz.');
     }
     if (text.length > 2000) {
-      throw const PostgrestException(message: 'Mesaj en fazla 2000 karakter olabilir.');
+      throw const PostgrestException(
+          message: 'Mesaj en fazla 2000 karakter olabilir.');
     }
     await _client.from('messages').insert({
       'conversation_id': conversationId,

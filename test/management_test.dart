@@ -49,7 +49,7 @@ void main() {
     await open(tester, const SalonServiceEditor());
     await save(tester);
     expect(find.text('Hizmet adı girin.'), findsOneWidget);
-    expect(find.text('1–1440 dakika girin.'), findsOneWidget);
+    expect(find.text('5–480 dakika girin.'), findsOneWidget);
     expect(result, isNull);
     final fields = find.byType(TextFormField);
     await tester.enterText(fields.at(0), '  Kesim ');
@@ -134,7 +134,7 @@ void main() {
     await tester.tap(remove);
     await tester.pumpAndSettle();
     expect(find.text('Ece ekipten çıkarılsın mı?'), findsOneWidget);
-    expect(find.textContaining('davet kodları iptal edilir'), findsOneWidget);
+    expect(find.textContaining('davetler geçerli kalır'), findsOneWidget);
     await tester.tap(find.text('Vazgeç'));
     await tester.pumpAndSettle();
     expect(calls, 0);

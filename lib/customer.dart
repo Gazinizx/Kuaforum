@@ -1,3 +1,4 @@
+import 'salon_hours.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'data/kuaforum_feed_repository.dart';
 import 'main.dart' show InlineFeedVideo;
+import 'salon_theme.dart';
 
 typedef _Row = Map<String, dynamic>;
 typedef SalonInfo = ({_Row salon, List<_Row> staff, List<_Row> reviews});
@@ -26,7 +28,13 @@ const _months = [
   'Ara',
 ];
 const _columns = 'id,name,address,logo_url,is_temporarily_closed,'
-    'salon_services(id,name,price,minutes,active,staff_ids)';
+    'salon_services:services($salonServiceColumns),'
+    'business_hours($salonHoursColumns)';
+
+_Row _adaptSalon(_Row row) => {
+      ...row,
+      'salon_hours': salonHours(row['business_hours'] as List),
+    };
 
 String _price(num amount) =>
     '₺${amount.toStringAsFixed(amount % 1 == 0 ? 0 : 2).replaceAll('.', ',')}';
@@ -110,12 +118,12 @@ class SalonRepository {
     while (true) {
       final page = await _db
           .from('businesses')
-          .select('$_columns,salon_hours(weekday,opens,closes)')
+          .select(_columns)
           .eq('status', 'active')
           .order('name')
           .order('id')
           .range(results.length, results.length + 99);
-      results.addAll(page);
+      results.addAll(page.map(_adaptSalon));
       if (page.length < 100) return results;
     }
   }
@@ -142,7 +150,7 @@ class SalonRepository {
     final params = {'p_business_id': business};
     final salon = await _db
         .from('businesses')
-        .select('$_columns,salon_hours(weekday,opens,closes)')
+        .select(_columns)
         .eq('status', 'active')
         .eq('id', business)
         .single();
@@ -151,7 +159,7 @@ class SalonRepository {
       _db.rpc('salon_reviews', params: params),
     ]);
     return (
-      salon: salon,
+      salon: _adaptSalon(salon),
       staff: List<_Row>.from(results[0] as List),
       reviews: List<_Row>.from(results[1] as List),
     );
@@ -315,10 +323,18 @@ class _SalonSearchState extends State<SalonSearch> {
     final closed = salon['is_temporarily_closed'] == true;
     final logo = salon['logo_url'] as String?;
     final liked = _favorites.contains(id);
-    const icon = Icon(Icons.storefront_outlined, color: _accent);
+    final name = salon['name'].toString().trim();
+    final icon = ExcludeSemantics(
+        child: Text(name.isEmpty ? '♡' : name.characters.first.toUpperCase(),
+            style: const TextStyle(
+                fontSize: 23, fontWeight: FontWeight.w600, color: _accent)));
     return Card(
       color: Colors.white,
       elevation: 0,
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: const BorderSide(color: Color(0xffebdade))),
+      clipBehavior: Clip.antiAlias,
       margin: const EdgeInsets.only(bottom: 10),
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -338,12 +354,17 @@ class _SalonSearchState extends State<SalonSearch> {
         ),
         title: Text(
           salon['name'],
-          style: const TextStyle(fontWeight: FontWeight.bold),
+          style: const TextStyle(
+              fontWeight: FontWeight.w700, fontSize: 17, color: salonInk),
         ),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if ((salon['address'] ?? '').isNotEmpty) Text(salon['address']),
+            if ((salon['address'] ?? '').isNotEmpty)
+              Text(salon['address'],
+                  style:
+                      const TextStyle(fontSize: 13, color: Color(0xff765963))),
+            const SizedBox(height: 6),
             if (closed)
               const Text(
                 'Geçici olarak kapalı',
@@ -352,7 +373,8 @@ class _SalonSearchState extends State<SalonSearch> {
             else if (services.isNotEmpty)
               Text(
                 '${services.length} hizmet • En düşük ${_price(services.first['price'])}',
-                style: const TextStyle(color: _accent),
+                style: const TextStyle(
+                    color: _accent, fontWeight: FontWeight.w600, fontSize: 13),
               )
             else
               const Text('Henüz hizmet eklenmedi'),
@@ -417,11 +439,8 @@ class _SalonSearchState extends State<SalonSearch> {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Salonunu bul',
-                      style:
-                          TextStyle(fontWeight: FontWeight.w800, fontSize: 24),
-                    ),
+                    const SalonHeading(
+                        'Salonunu bul', Icons.content_cut_rounded),
                     const SizedBox(height: 12),
                     TextFormField(
                       controller: _search,
@@ -429,6 +448,12 @@ class _SalonSearchState extends State<SalonSearch> {
                       textInputAction: TextInputAction.search,
                       decoration: InputDecoration(
                         hintText: 'Salon, semt veya hizmet ara',
+                        suffixIcon: _search.text.isEmpty
+                            ? null
+                            : IconButton(
+                                tooltip: 'Aramayı temizle',
+                                icon: const Icon(Icons.clear),
+                                onPressed: () => setState(_search.clear)),
                         prefixIcon: const Icon(Icons.search),
                         filled: true,
                         fillColor: Colors.white,
@@ -502,17 +527,13 @@ class _SalonSearchState extends State<SalonSearch> {
                           onPressed: _clear,
                           icon: const Icon(Icons.clear_all),
                           label: const Text('Filtreleri temizle')),
-                    _title(
-                      rows.isEmpty
-                          ? 'Eşleşen salon yok'
-                          : '${rows.length} salon',
-                    ),
-                    if (rows.isEmpty)
-                      Text(
-                        _onlyFavorites
-                            ? 'Favoriler filtresini kaldırarak diğer salonları görebilirsin.'
-                            : 'Aramanı veya filtrelerini değiştirerek tekrar dene.',
-                      ),
+                    if (rows.isNotEmpty)
+                      _title('${rows.length} salon')
+                    else
+                      SalonEmpty('Eşleşen salon yok', Icons.search_off_rounded,
+                          hint: _onlyFavorites
+                              ? 'Favoriler filtresini kaldırarak diğer salonları görebilirsin.'
+                              : 'Aramanı veya filtrelerini değiştirerek tekrar dene.'),
                   ],
                 );
               },
@@ -589,9 +610,10 @@ class _SalonDetailState extends State<SalonDetail> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Randevu talebin'),
+        scrollable: true,
+        title: const Text('Randevu bilgileri'),
         content: Text(
-          "${info.salon['name']}\n${service['name']} • ${staff['name']}\n${_date(_day)} · ${salonSlotLabel(start)} (TSİ)\n${service['minutes']} dk • ${_price(service['price'])}\n\nTalebin salonun onayına gönderilecek.",
+          "${info.salon['name']}\n${service['name']} • ${staff['name']}\n${_date(_day)} · ${salonSlotLabel(start)} (TSİ)\n${service['minutes']} dk • ${_price(service['price'])}\n\nRandevu durumunu Randevular bölümünde görebilirsin.",
         ),
         actions: [
           TextButton(
@@ -620,7 +642,8 @@ class _SalonDetailState extends State<SalonDetail> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Randevu talebin alındı. Salon onayı bekleniyor.'),
+          content: Text(
+              'Randevu kaydedildi. Durumunu Randevular bölümünden kontrol et.'),
         ),
       );
       Navigator.of(context).pop();
@@ -666,7 +689,7 @@ class _SalonDetailState extends State<SalonDetail> {
   }
 
   Widget _dates(SalonInfo info) => SizedBox(
-        height: 82,
+        height: 38 + MediaQuery.textScalerOf(context).scale(44),
         child: ListView.separated(
           key: ValueKey(_isoDay(_today)),
           scrollDirection: Axis.horizontal,
@@ -683,6 +706,9 @@ class _SalonDetailState extends State<SalonDetail> {
                 onTap: () => _update(info.staff, day: date),
                 child: Semantics(
                   selected: selected,
+                  label: '${_date(date)} ${date.year}',
+                  excludeSemantics: true,
+                  button: true,
                   child: Center(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -743,12 +769,14 @@ class _SalonDetailState extends State<SalonDetail> {
           child: ListTile(
             onTap: () => _update(info.staff, service: s),
             selected: s == _service,
-            title: Text(s['name']),
-            subtitle: Text("${s['minutes']} dk"),
-            trailing: Text(
-              _price(s['price']),
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
+            title: Text(s['name'],
+                style: const TextStyle(fontWeight: FontWeight.w600)),
+            subtitle: Wrap(spacing: 12, children: [
+              Text("${s['minutes']} dk"),
+              Text(_price(s['price']),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.bold, color: salonWine)),
+            ]),
             leading: Icon(
               s == _service ? Icons.check_circle : Icons.radio_button_off,
             ),
@@ -810,33 +838,51 @@ class _SalonDetailState extends State<SalonDetail> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 36),
                 children: [
-                  Text(
-                    info.salon['name'],
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 24,
-                    ),
-                  ),
-                  if (info.salon['address'] != null)
-                    Text(info.salon['address']),
-                  if (average != null)
-                    Text(
-                      '★ ${average.toStringAsFixed(1)} • ${reviews.length} değerlendirme',
-                      style: const TextStyle(color: _accent),
-                    ),
-                  Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        icon: const Icon(Icons.collections_outlined),
-                        label: const Text('Portfolyoyu incele'),
-                        onPressed: () => Navigator.of(context).push(
-                            MaterialPageRoute(
-                                builder: (_) => _Portfolio(
-                                    repository: widget.repository,
-                                    businessId: widget.businessId,
-                                    staff: info.staff,
-                                    initialId: _staffId))),
-                      )),
+                  Container(
+                      decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(22),
+                          gradient: const LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [Color(0xff50192e), Color(0xff912e49)])),
+                      padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Semantics(
+                                header: true,
+                                child: Text(info.salon['name'],
+                                    style: const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 23,
+                                        letterSpacing: -.5))),
+                            if (info.salon['address'] != null)
+                              Text(info.salon['address'],
+                                  style: const TextStyle(
+                                      color: Color(0xffffe8ed))),
+                            if (average != null)
+                              Text(
+                                  '★ ${average.toStringAsFixed(1)} • ${reviews.length} değerlendirme',
+                                  style: const TextStyle(
+                                      color: Color(0xffffe3b3),
+                                      fontWeight: FontWeight.w600)),
+                            const SizedBox(height: 10),
+                            FilledButton.icon(
+                                style: FilledButton.styleFrom(
+                                    backgroundColor: Colors.white,
+                                    foregroundColor: salonWine),
+                                icon: const Icon(Icons.collections_outlined,
+                                    size: 19),
+                                label: const Text('Portfolyoyu incele'),
+                                onPressed: () => Navigator.of(context).push(
+                                    MaterialPageRoute(
+                                        builder: (_) => _Portfolio(
+                                            repository: widget.repository,
+                                            businessId: widget.businessId,
+                                            staff: info.staff,
+                                            initialId: _staffId)))),
+                          ])),
                   _schedule(info),
                   ..._booking(info),
                   _title('Müşteri yorumları'),

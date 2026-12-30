@@ -22,8 +22,17 @@ jobs:
         env:
           PGPASSWORD: test_only
         run: |
-          for f in supabase/tests/{booking,operations}_fixture.sql supabase/migrations/20261127*.sql supabase/tests/{booking,operations,salon_details,team,reschedule,directory}.sql; do
+          for f in supabase/tests/{booking,operations}_fixture.sql supabase/tests/legacy/20261127*.sql supabase/tests/{booking,operations,salon_details,team,reschedule,directory}.sql; do
             psql -X -v ON_ERROR_STOP=1 -h localhost -U postgres -f "$f"
+          done
+      - name: Verify production schema integration with synthetic accounts
+        env:
+          PGPASSWORD: test_only
+        run: |
+          createdb -h localhost -U postgres integration
+          sed '/^create role /d' supabase/tests/booking_fixture.sql | psql -X -v ON_ERROR_STOP=1 -h localhost -U postgres -d integration
+          for f in supabase/tests/operations_fixture.sql supabase/tests/live/{fixture,inbox_fixture}.sql supabase/migrations/20261230*.sql supabase/tests/live/{booking,inbox}.sql; do
+            psql -X -v ON_ERROR_STOP=1 -h localhost -U postgres -d integration -f "$f"
           done
   android:
     runs-on: ubuntu-latest

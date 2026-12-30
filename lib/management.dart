@@ -1,3 +1,4 @@
+import 'salon_hours.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -70,12 +71,18 @@ class _SalonManagementState extends State<SalonManagement> {
     );
     final id = salon['id'] as String;
     final (services, hours, leave, staff) = await (
-      db.from('salon_services').select().eq('business_id', id).order('name'),
-      db.from('salon_hours').select().eq('business_id', id),
       db
-          .from('salon_leave')
-          .select()
+          .from('services')
+          .select(salonServiceColumns)
           .eq('business_id', id)
+          .order('name'),
+      db.from('business_hours').select(salonHoursColumns).eq('business_id', id),
+      db
+          .from('employee_time_off')
+          .select(
+              'id,starts_at,ends_at,status,employees!inner(user_id,business_id,is_active)')
+          .eq('employees.business_id', id)
+          .eq('employees.is_active', true)
           .gt('ends_at', DateTime.now().toUtc().toIso8601String())
           .order('starts_at'),
       db.rpc<List>('salon_staff', params: {'p_business_id': id}),
@@ -84,8 +91,12 @@ class _SalonManagementState extends State<SalonManagement> {
       salons: salons,
       salon: salon,
       services: services,
-      hours: {for (final h in hours) h['weekday'] as int: h},
-      leave: leave,
+      hours: {for (final h in salonHours(hours)) h['weekday'] as int: h},
+      leave: [
+        for (final l in leave)
+          if (!widget.employee || l['employees']['user_id'] == uid)
+            {...l, 'staff_id': l['employees']['user_id']}
+      ],
       team: {
         for (final row in staff)
           row['id'] as String: (row['name'] as String?) ?? 'Ekip üyesi',
@@ -177,7 +188,7 @@ class _SalonManagementState extends State<SalonManagement> {
         builder: (_) => SalonDetailsEditor(
             name: salon['name'], address: salon['address'] ?? ''));
     if (data != null)
-      await save(() => db.rpc('salon_edit_details', params: {
+      await save(() => db.rpc('update_my_business_profile', params: {
             'p_business_id': salon['id'],
             'p_name': data['name'],
             'p_address': data['address']
@@ -191,10 +202,12 @@ class _SalonManagementState extends State<SalonManagement> {
       builder: (_) => SalonServiceEditor(service: old, team: team),
     );
     if (data == null) return;
+    data['duration_minutes'] = data.remove('minutes');
+    data['is_active'] = data.remove('active');
     if (old == null) {
       await save(
         () => db
-            .from('salon_services')
+            .from('services')
             .insert({'business_id': id, ...data})
             .select('id')
             .single(),
@@ -202,7 +215,7 @@ class _SalonManagementState extends State<SalonManagement> {
     } else {
       await save(
         () => db
-            .from('salon_services')
+            .from('services')
             .update(data)
             .eq('id', old['id'])
             .select('id')
@@ -217,25 +230,15 @@ class _SalonManagementState extends State<SalonManagement> {
       builder: (_) => SalonHoursEditor(day: day, previous: old),
     );
     if (hours == null) return;
-    if (hours.isEmpty) {
-      await save(
-        () => db
-            .from('salon_hours')
-            .delete()
-            .eq('business_id', id)
-            .eq('weekday', day)
-            .select('weekday')
-            .single(),
-      );
-    } else {
-      await save(
-        () => db.from('salon_hours').upsert({
+    await save(() => db.from('business_hours').upsert({
           'business_id': id,
-          'weekday': day,
-          ...hours,
-        }, onConflict: 'business_id,weekday'),
-      );
-    }
+          'weekday': day % 7,
+          'is_closed': hours.isEmpty,
+          if (hours.isNotEmpty) ...{
+            'opens_at': _clock(hours['opens']),
+            'closes_at': _clock(hours['closes'])
+          }
+        }, onConflict: 'business_id,weekday'));
   }
 
   Future<void> addLeave(_Schedule data) async {
@@ -245,28 +248,38 @@ class _SalonManagementState extends State<SalonManagement> {
         staff: widget.employee ? {uid: data.team[uid] ?? 'Ben'} : data.team,
       ),
     );
-    if (leave != null)
-      await save(
-        () => db.from('salon_leave').insert({
-          'business_id': data.salon['id'],
-          ...leave,
-        }),
-      );
+    if (leave == null || !mounted) return;
+    if (widget.employee &&
+        !DateTime.parse(leave['starts_at']).isAfter(DateTime.now())) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content:
+              Text('İzin talebiniz için ileri bir başlangıç saati seçin.')));
+      return;
+    }
+    await save(() => db.rpc('salon_add_leave', params: {
+          'p_business_id': data.salon['id'],
+          'p_staff_id': leave['staff_id'],
+          'p_start': leave['starts_at'],
+          'p_end': leave['ends_at']
+        }));
   }
 
-  Future<void> removeLeave(_Row leave) async {
+  Future<void> reviewLeave(_Row leave, bool approve) async {
     if (await confirm(
-      'İzin kaldırılsın mı?',
-      '${_stamp(leave['starts_at'])} – ${_stamp(leave['ends_at'])}',
-    )) {
-      await save(
-        () => db
-            .from('salon_leave')
-            .delete()
-            .eq('id', leave['id'])
-            .select('id')
-            .single(),
-      );
+        approve
+            ? 'İzin onaylansın mı?'
+            : leave['status'] == 'approved'
+                ? 'İzin kaldırılsın mı?'
+                : 'İzin reddedilsin mi?',
+        '${_stamp(leave['starts_at'])} – ${_stamp(leave['ends_at'])}')) {
+      await save(() => db
+          .from('employee_time_off')
+          .update(
+              {'status': approve ? 'approved' : 'rejected', 'reviewed_by': uid})
+          .eq('id', leave['id'])
+          .eq('status', leave['status'])
+          .select('id')
+          .single());
     }
   }
 
@@ -434,7 +447,9 @@ class _SalonManagementState extends State<SalonManagement> {
                                   ? null
                                   : () => addLeave(data),
                               icon: const Icon(Icons.add),
-                              label: const Text('İzin ekle'),
+                              label: Text(widget.employee
+                                  ? 'İzin talep et'
+                                  : 'İzin ekle'),
                             ),
                             if (data.leave.isEmpty)
                               const ListTile(
@@ -444,14 +459,34 @@ class _SalonManagementState extends State<SalonManagement> {
                                 title: Text(
                                   data.team[leave['staff_id']] ?? 'Ekip üyesi',
                                 ),
-                                subtitle: Text(
-                                  '${_stamp(leave['starts_at'])} – ${_stamp(leave['ends_at'])}',
-                                ),
-                                trailing: IconButton(
-                                  tooltip: 'İzni kaldır',
-                                  icon: const Icon(Icons.delete_outline),
-                                  onPressed: () => removeLeave(leave),
-                                ),
+                                subtitle: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                          '${_stamp(leave['starts_at'])} – ${_stamp(leave['ends_at'])}'),
+                                      Text(switch (leave['status']) {
+                                        'approved' => 'Onaylandı',
+                                        'pending' => 'Onay bekliyor',
+                                        _ => 'Reddedildi'
+                                      }),
+                                      if (!widget.employee &&
+                                          leave['status'] != 'rejected')
+                                        Wrap(children: [
+                                          if (leave['status'] == 'pending')
+                                            TextButton(
+                                                onPressed: () =>
+                                                    reviewLeave(leave, true),
+                                                child: const Text('Onayla')),
+                                          TextButton(
+                                              onPressed: () =>
+                                                  reviewLeave(leave, false),
+                                              child: Text(
+                                                  leave['status'] == 'pending'
+                                                      ? 'Reddet'
+                                                      : 'İzni kaldır')),
+                                        ]),
+                                    ]),
                               ),
                           ],
                         ),
@@ -540,9 +575,9 @@ class _SalonServiceEditorState extends State<SalonServiceEditor> {
                 keyboardType: TextInputType.number,
                 validator: (v) {
                   final minutes = int.tryParse(v!.trim(), radix: 10) ?? 0;
-                  return minutes >= 1 && minutes <= 1440
+                  return minutes >= 5 && minutes <= 480
                       ? null
-                      : '1–1440 dakika girin.';
+                      : '5–480 dakika girin.';
                 },
                 onSaved: (v) => result['minutes'] = int.parse(v!.trim()),
               ),
@@ -832,14 +867,14 @@ class _SalonDetailsEditorState extends State<SalonDetailsEditor> {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               TextFormField(
                   initialValue: widget.name,
-                  maxLength: 100,
+                  maxLength: 80,
                   decoration: const InputDecoration(labelText: 'Salon adı'),
                   validator: (v) =>
                       v!.trim().length < 2 ? 'En az 2 karakter girin.' : null,
                   onSaved: (v) => result['name'] = v!.trim()),
               TextFormField(
                   initialValue: widget.address,
-                  maxLength: 250,
+                  maxLength: 180,
                   maxLines: 3,
                   decoration: const InputDecoration(labelText: 'Adres'),
                   validator: (v) =>
@@ -885,7 +920,7 @@ class SalonMemberTile extends StatelessWidget {
                             scrollable: true,
                             title: Text('$name ekipten çıkarılsın mı?'),
                             content: const Text(
-                                'Çalışan bu salonda yeni randevu alamaz. Geçmiş randevular korunur. Salonun kullanılmamış tüm davet kodları iptal edilir.'),
+                                'Çalışan bu salonda yeni randevu alamaz. Geçmiş randevular korunur. Diğer çalışanlara gönderilen davetler geçerli kalır.'),
                             actions: [
                               _cancel(ctx),
                               FilledButton(

@@ -1,4 +1,5 @@
 import 'salon_reports.dart';
+import 'salon_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'agenda.dart';
@@ -8,8 +9,10 @@ Future<void> openSection(BuildContext c, String title, Widget body) =>
     Navigator.push(
         c,
         MaterialPageRoute<void>(
-            builder: (_) =>
-                Scaffold(appBar: AppBar(title: Text(title)), body: body)));
+            builder: (_) => Theme(
+                data: salonTheme(),
+                child:
+                    Scaffold(appBar: AppBar(title: Text(title)), body: body))));
 
 Future<String?> ask(BuildContext context, String label,
     {String initial = '', int max = 80, int min = 2}) async {
@@ -43,8 +46,12 @@ Future<void> reportPost(BuildContext c, String id) async {
   if (reason != null && c.mounted)
     await perform(
         c,
-        () =>
-            db.from('salon_reports').insert({'post_id': id, 'reason': reason}),
+        () => db.from('feed_reports').insert({
+              'post_id': id,
+              'reporter_user_id': uid,
+              'reason': 'Diğer',
+              'details': reason
+            }),
         () async {});
 }
 
@@ -61,33 +68,27 @@ class SalonAccount extends StatelessWidget {
         .from('businesses')
         .select('id,name,address,status')
         .eq('owner_id', uid);
-    if (salons.isEmpty) {
-      profile['applications'] = await db
-          .from('salon_applications')
-          .select()
-          .eq('owner_id', uid)
-          .order('created_at')
-          .limit(1);
-    }
     return [profile, ...salons];
   }
 
   Future<void> apply(BuildContext c, Future<void> Function() refresh) async {
-    final name = await ask(c, 'Salonun adı', max: 100);
+    final name = await ask(c, 'Salonun adı', max: 80);
     if (name == null || !c.mounted) return;
-    final address = await ask(c, 'İl, ilçe ve açık adres', min: 5, max: 250);
+    final address = await ask(c, 'İl, ilçe ve açık adres', min: 5, max: 180);
     if (address == null || !c.mounted) return;
     await perform(
         c,
-        () => db
-            .from('salon_applications')
-            .insert({'name': name, 'address': address}),
+        () => db.rpc('create_business_application',
+            params: {'p_name': name, 'p_address': address}),
         refresh);
   }
 
   Future<void> invite(BuildContext c, String id) async {
+    final displayName = await ask(c, 'Çalışanın adı');
+    if (displayName == null || !c.mounted) return;
     await perform(c, () async {
-      final token = await db.rpc('salon_invite', params: {'p_business_id': id});
+      final token = await db.rpc('create_employee_invite',
+          params: {'p_business_id': id, 'p_display_name': displayName});
       if (!c.mounted) return;
       await showDialog<void>(
           context: c,
@@ -95,7 +96,7 @@ class SalonAccount extends StatelessWidget {
                   title: const Text('Çalışan daveti'),
                   content: Column(mainAxisSize: MainAxisSize.min, children: [
                     const Text(
-                        '24 saat geçerli bu tek kullanımlık kodu yalnızca davet ettiğin çalışanla paylaş.'),
+                        '7 gün geçerli bu tek kullanımlık kodu yalnızca davet ettiğin çalışanla paylaş.'),
                     SelectableText(token)
                   ]),
                   actions: [
@@ -113,17 +114,16 @@ class SalonAccount extends StatelessWidget {
   }
 
   Future<void> join(BuildContext c) async {
-    final code = await ask(c, 'Çalışan davet kodu', min: 36, max: 36);
+    final code = await ask(c, 'Çalışan davet kodu', min: 10, max: 10);
     if (code == null || !c.mounted) return;
     try {
-      Future<dynamic> submit(bool accept) async => await db
-          .rpc('salon_join', params: {'p_token': code, 'p_accept': accept});
-      final name = await submit(false);
+      final name = await db.rpc('salon_invite_name', params: {'p_code': code});
+      if (name == null) throw StateError('invalid');
       if (!c.mounted ||
           !await confirm(
               c, '$name ekibine çalışan olarak katılmak istiyor musun?'))
         return;
-      await submit(true);
+      await db.rpc('claim_employee_invite', params: {'p_code': code});
       if (c.mounted) joined?.call();
     } catch (_) {
       if (c.mounted)
@@ -138,8 +138,6 @@ class SalonAccount extends StatelessWidget {
       load: load,
       content: (c, data, refresh) {
         final name = data.first['full_name'] as String? ?? '';
-        final apps = rows(data.first['applications'] ?? []);
-        final pending = apps.isNotEmpty && apps.first['status'] == 'pending';
         return [
           ListTile(
               leading: const CircleAvatar(child: Icon(Icons.person_outline)),
@@ -176,15 +174,10 @@ class SalonAccount extends StatelessWidget {
                 title: const Text('Raporlar ve müşteriler'),
                 onTap: () =>
                     openSection(c, 'Salon raporları', const SalonReports())),
-          if (owner && data.length == 1) ...[
-            if (apps.isNotEmpty)
-              Text(
-                  "${apps.first['name']} • ${pending ? 'Başvurun onay bekliyor' : 'Başvurun reddedildi'}"),
-            if (!pending)
-              FilledButton(
-                  onPressed: () => apply(c, refresh),
-                  child: const Text('Salon başvurusu oluştur'))
-          ],
+          if (owner && data.length == 1)
+            FilledButton(
+                onPressed: () => apply(c, refresh),
+                child: const Text('Salon başvurusu oluştur')),
           for (final b in data.skip(1))
             Card(
                 child: Column(children: [
@@ -196,7 +189,13 @@ class SalonAccount extends StatelessWidget {
                     title: const Text('Çalışan davet et'),
                     onTap: () => invite(c, b['id']))
               else
-                const Text('İşletme aktif değil')
+                Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Text(switch (b['status']) {
+                      'pending' => 'Başvurun onay bekliyor',
+                      'rejected' => 'Başvurun reddedildi',
+                      _ => 'İşletme aktif değil'
+                    }))
             ])),
           ListTile(
               leading: const Icon(Icons.calendar_month),
@@ -215,26 +214,16 @@ class AdminList extends StatelessWidget {
   const AdminList(this.section, {super.key});
   Future<List<RowData>> load() async {
     if (section == 0)
-      return await db
-          .from('salon_applications')
-          .select()
-          .eq('status', 'pending')
-          .order('created_at');
-    if (section == 1) {
-      final hidden = await db.from('salon_discover_hidden').select();
-      final salons = await db
-          .from('businesses')
-          .select('id,name,address')
-          .eq('status', 'active')
-          .order('name');
-      return [
-        for (final s in salons)
-          {...s, 'hidden': hidden.any((v) => v['business_id'] == s['id'])}
-      ];
-    }
+      return rows(await db.rpc('admin_list_businesses'))
+          .where((b) => b['status'] == 'pending')
+          .toList();
+    if (section == 1)
+      return rows(await db.rpc('admin_list_discover_businesses'))
+          .where((b) => b['status'] == 'active')
+          .toList();
     return await db
-        .from('salon_reports')
-        .select('*,feed_posts(caption)')
+        .from('feed_reports')
+        .select('id,reason,details,feed_posts(caption)')
         .eq('status', 'pending');
   }
 
@@ -254,23 +243,29 @@ class AdminList extends StatelessWidget {
               if (section == 1)
                 SwitchListTile(
                     title: Text(a['name']),
-                    subtitle: Text(a['address'] ?? ''),
-                    value: !a['hidden'],
-                    onChanged: (v) => perform(c, () async {
-                          final t = db.from('salon_discover_hidden');
-                          if (v) {
-                            await t.delete().eq('business_id', a['id']);
-                          } else {
-                            await t.insert({'business_id': a['id']});
-                          }
-                        }, refresh))
+                    subtitle: Text(a['discover_paid'] == true
+                        ? a['address'] ?? ''
+                        : 'Keşfet erişim hakkı yok'),
+                    value: a['discover_enabled'] == true,
+                    onChanged: a['discover_paid'] != true
+                        ? null
+                        : (v) => perform(
+                            c,
+                            () => db.rpc('admin_set_discover_visibility',
+                                    params: {
+                                      'p_business_id': a['id'],
+                                      'p_enabled': v
+                                    }),
+                            refresh))
               else
                 Card(
                     child: Column(children: [
                   ListTile(
-                      title: Text(section == 0 ? a['name'] : a['reason']),
+                      title: Text(section == 0
+                          ? a['name']
+                          : a['details'] ?? a['reason']),
                       subtitle: Text(section == 0
-                          ? a['address']
+                          ? a['address'] ?? ''
                           : a['feed_posts']?['caption'] ??
                               'İçerik görünmüyor')),
                   Wrap(children: [
@@ -282,20 +277,16 @@ class AdminList extends StatelessWidget {
                                 !c.mounted) return;
                             await perform(c, () async {
                               if (section == 0) {
-                                await db.rpc('salon_decide', params: {
-                                  'p_id': a['id'],
-                                  'p_accept': accept
-                                });
+                                await db.rpc('admin_set_business_status',
+                                    params: {
+                                      'p_business_id': a['id'],
+                                      'p_status': accept ? 'active' : 'rejected'
+                                    });
                               } else {
-                                await db
-                                    .from('salon_reports')
-                                    .update({
-                                      'status': accept ? 'hidden' : 'dismissed'
-                                    })
-                                    .eq('id', a['id'])
-                                    .eq('status', 'pending')
-                                    .select()
-                                    .single();
+                                await db.rpc('salon_moderate', params: {
+                                  'p_id': a['id'],
+                                  'p_hide': accept
+                                });
                               }
                             }, refresh);
                           },

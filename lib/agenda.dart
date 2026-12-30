@@ -1,3 +1,4 @@
+import 'salon_theme.dart';
 import 'customer.dart' show SalonRepository, salonSlotLabel;
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -356,7 +357,8 @@ class _AgendaState extends State<Agenda> {
         final completed = period.where(
             (a) => a['status'] == 'completed' && a['customer_id'] != viewer);
         return [
-          Text('Randevular', style: Theme.of(c).textTheme.headlineSmall),
+          const SalonHeading('Randevular', Icons.calendar_month_rounded),
+          const SizedBox(height: 8),
           calendar(),
           if (widget.owner)
             Card(
@@ -364,12 +366,23 @@ class _AgendaState extends State<Agenda> {
                     padding: const EdgeInsets.all(16),
                     child: Text(
                         '${completed.length} tamamlanan işlem • ${completed.fold<num>(0, (n, a) => n + (a['price'] as num))} TL hizmet bedeli\n${completed.map((a) => a['customer_id']).toSet().length} farklı müşteri'))),
+          const SizedBox(height: 8),
           TextField(
               controller: search,
               onChanged: (v) => setState(() => query = v.trim().toLowerCase()),
-              decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.search),
+              decoration: InputDecoration(
+                  suffixIcon: search.text.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'Aramayı temizle',
+                          icon: const Icon(Icons.clear),
+                          onPressed: () => setState(() {
+                                query = '';
+                                search.clear();
+                              })),
+                  prefixIcon: const Icon(Icons.search),
                   hintText: 'Ad, hizmet veya tarih ara')),
+          const SizedBox(height: 8),
           Wrap(spacing: 8, children: [
             for (final label in ['Aktif', 'Geçmiş', 'Tümü'])
               ChoiceChip(
@@ -378,9 +391,9 @@ class _AgendaState extends State<Agenda> {
                   onSelected: (_) => setState(() => filter = label))
           ]),
           if (visible.isEmpty)
-            const Padding(
-                padding: EdgeInsets.symmetric(vertical: 44),
-                child: Center(child: Text('Bu seçimde randevu yok.'))),
+            const SalonEmpty(
+                'Bu seçimde randevu yok.', Icons.event_available_outlined,
+                hint: 'Başka bir tarih veya durum seçebilirsin.'),
           for (final a in visible) appointment(a, refresh)
         ];
       });
@@ -395,26 +408,67 @@ class _AgendaState extends State<Agenda> {
       'completed': 'Tamamla',
       'no_show': 'Gelmedi'
     };
+    final (tone, symbol) = switch (a['status']) {
+      'confirmed' || 'completed' => (
+          const Color(0xff216343),
+          Icons.check_circle_outline
+        ),
+      'pending' => (const Color(0xff864512), Icons.schedule),
+      _ => (salonWine, Icons.event_busy_outlined),
+    };
     return Card(
         child: Padding(
             padding: const EdgeInsets.all(16),
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(states[a['status']] ?? '',
-                  style: TextStyle(
-                      color: Theme.of(context).colorScheme.primary,
-                      fontWeight: FontWeight.bold)),
+              Wrap(
+                  spacing: 10,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    DecoratedBox(
+                        decoration: BoxDecoration(
+                            color: tone.withValues(alpha: .09),
+                            borderRadius: BorderRadius.circular(16)),
+                        child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 5),
+                            child: Text.rich(
+                                TextSpan(children: [
+                                  WidgetSpan(
+                                      alignment: PlaceholderAlignment.middle,
+                                      child:
+                                          Icon(symbol, color: tone, size: 16)),
+                                  TextSpan(
+                                      text: "  ${states[a['status']] ?? ''}")
+                                ]),
+                                style: TextStyle(
+                                    color: tone,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 13)))),
+                    Text(
+                        '${displayDate(a['starts_at'])} – ${displayDate(a['ends_at']).split(' ').last} (TSİ)',
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                            color: salonInk)),
+                  ]),
+              const SizedBox(height: 10),
               Text(a['business_name'],
                   style: Theme.of(context).textTheme.titleMedium),
-              Text(
-                  '${displayDate(a['starts_at'])} – ${displayDate(a['ends_at']).split(' ').last} (TSİ)'),
-              Text("${a['service_name']} • ${a['price']} TL"),
+              Text("${a['service_name']} • ${a['price']} TL",
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w600, color: salonWine)),
+              const SizedBox(height: 4),
               Text("Uzman: ${a['staff_name']}"),
               if (!customer) Text("Müşteri: ${a['customer_name']}"),
               if (a['rating'] != null)
                 Text("★ ${a['rating']}  ${a['comment'] ?? ''}"),
               Wrap(children: [
-                if (customer && !started && actions.contains('cancelled'))
+                if (customer &&
+                    !started &&
+                    a['can_reschedule'] != false &&
+                    actions.contains('cancelled'))
                   TextButton(
                       onPressed: () => move(a, refresh),
                       child: const Text('Tarihi değiştir')),
@@ -454,7 +508,9 @@ class Notices extends StatelessWidget {
           .order('created_at', ascending: false)
           .limit(100),
       content: (c, list, refresh) => [
-            if (list.isEmpty) const Text('Henüz bildirim yok.'),
+            if (list.isEmpty)
+              const SalonEmpty(
+                  'Henüz bildirim yok.', Icons.notifications_none_rounded),
             for (final n in list)
               ListTile(
                   leading: Icon(n['is_read']

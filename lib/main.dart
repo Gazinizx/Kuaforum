@@ -5,6 +5,7 @@ import 'customer.dart';
 import 'management.dart';
 import 'agenda.dart';
 import 'salon_account.dart';
+import 'salon_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -143,10 +144,11 @@ class _LoginEntryPageState extends State<LoginEntryPage> {
         final employees = await client.from('employees').select('id')
             .eq('user_id', userId).eq('is_active', true).limit(1);
         if (!mounted) return;
-        if (employees.isNotEmpty) {
-          role = AppRole.employee;
-        } else if (profile['account_type'] == 'business_owner') {
+        // A salon application creates an employee record for its owner too.
+        if (profile['account_type'] == 'business_owner') {
           role = AppRole.owner;
+        } else if (employees.isNotEmpty) {
+          role = AppRole.employee;
         } else {
           role = AppRole.customer;
         }
@@ -449,7 +451,7 @@ class _RoleShellState extends State<RoleShell> {
     ],
   };
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => Theme(data:salonTheme(),child:Scaffold(
     appBar: AppBar(
       title: const Text(
         'Kuaförüm ♡',
@@ -506,7 +508,7 @@ class _RoleShellState extends State<RoleShell> {
           NavigationDestination(icon: Icon(d.$2), label: d.$1),
       ],
     ),
-  );
+  ));
 }
 
 class PageBody extends StatelessWidget {
@@ -570,7 +572,7 @@ class _LiveFeedPostCardState extends State<LiveFeedPostCard> {
     if (widget.post.isOwnPost) return;
     try {
       final (business,author) = await (
-        widget.repository.isFollowingBusiness(widget.post.businessId),
+        widget.post.businessId.isEmpty ? Future.value(false) : widget.repository.isFollowingBusiness(widget.post.businessId),
         widget.post.isEmployeePost
           ? widget.repository.isFollowingUser(widget.post.authorUserId)
           : Future.value(false),
@@ -696,7 +698,7 @@ class _LiveFeedPostCardState extends State<LiveFeedPostCard> {
             },
             itemBuilder: (_) => [
               const PopupMenuItem(value:'report',child:Text('Gönderiyi bildir')),
-              PopupMenuItem(value: 'business', child: Text(followingBusiness ? 'İşletmeyi takipten çık' : 'İşletmeyi takip et')),
+              if (widget.post.businessId.isNotEmpty) PopupMenuItem(value: 'business', child: Text(followingBusiness ? 'İşletmeyi takipten çık' : 'İşletmeyi takip et')),
               if (widget.post.isEmployeePost)
                 PopupMenuItem(value: 'author', child: Text(followingAuthor ? 'Çalışanı takipten çık' : 'Çalışanı takip et')),
             ],
@@ -760,7 +762,7 @@ class _LiveFeedPostCardState extends State<LiveFeedPostCard> {
           style: const TextStyle(color: muted, fontSize: 10),
         ),
       ]),
-      if (widget.isCustomer && !widget.post.isOwnPost)
+      if (widget.isCustomer && widget.post.businessId.isNotEmpty && !widget.post.isOwnPost)
         SizedBox(width:double.infinity,child:FilledButton.icon(
           onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>SalonDetail(businessId:widget.post.businessId,staffId:widget.post.isEmployeePost?widget.post.authorUserId:null))),
           icon:const Icon(Icons.calendar_month),label:const Text('Salonu incele ve randevu al'))),
@@ -1292,7 +1294,7 @@ class _MessagesPageState extends State<MessagesPage> {
                 contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 5),
                 leading: CircleAvatar(
                   backgroundColor: blush,
-                  child: Icon(conversation['employee_id'] == null ? Icons.storefront_outlined : Icons.person, color: wine),
+                  child: Icon(conversation['employee_id'] == null && conversation['business_name'] != 'Doğrudan mesaj' ? Icons.storefront_outlined : Icons.person, color: wine),
                 ),
                 title: Text(conversation['peer_name'] as String? ?? 'Sohbet', style: const TextStyle(fontWeight: FontWeight.bold, color: ink)),
                 subtitle: Text(
@@ -1346,8 +1348,14 @@ class _ChatPageState extends State<ChatPage> {
         .from('messages')
         .stream(primaryKey: ['id'])
         .eq('conversation_id', widget.conversationId)
-        .order('created_at')
-        .map((rows) => rows.map((row) => Map<String, dynamic>.from(row)).toList());
+        .order('created_at',ascending:false)
+        .asyncMap((rows) async {
+          if(rows.isEmpty)return <Map<String,dynamic>>[];
+          final hidden = await Supabase.instance.client.from('message_hidden_for_me')
+            .select('message_id').eq('user_id',uid);
+          final ids=hidden.map((r)=>r['message_id']).toSet();
+          return rows.where((r)=>!ids.contains(r['id'])).toList();
+        });
   }
 
   @override
@@ -1398,6 +1406,7 @@ class _ChatPageState extends State<ChatPage> {
             }
             final userId = Supabase.instance.client.auth.currentUser?.id;
             return ListView.builder(
+              reverse:true,
               padding: const EdgeInsets.all(16),
               itemCount: rows.length,
               itemBuilder: (context, index) {

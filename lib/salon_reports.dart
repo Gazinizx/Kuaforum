@@ -28,7 +28,9 @@ String _lower(String s) =>
 Map<String, List<RowData>> _group(Iterable<RowData> records, String field) {
   final groups = <String, List<RowData>>{};
   for (final row in records) {
-    groups.putIfAbsent(row[field] as String, () => []).add(row);
+    final key = row[field] as String? ??
+        'unknown:${row[field.replaceFirst('_id', '_name')]}';
+    groups.putIfAbsent(key, () => []).add(row);
   }
   return groups;
 }

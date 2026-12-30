@@ -1,3 +1,4 @@
+import 'salon_theme.dart';
 import 'package:flutter/material.dart';
 import 'data/kuaforum_feed_repository.dart';
 
@@ -91,6 +92,7 @@ class _FeedBrowserState extends State<FeedBrowser> {
     return RefreshIndicator(
         onRefresh: () => fetch(refresh: true),
         child: ListView.builder(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 26),
             itemCount: results.length + 2,
@@ -99,11 +101,11 @@ class _FeedBrowserState extends State<FeedBrowser> {
                 return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(widget.following ? 'Takip ettiklerin' : 'Keşfet',
-                          style: Theme.of(context)
-                              .textTheme
-                              .headlineSmall
-                              ?.copyWith(fontWeight: FontWeight.bold)),
+                      SalonHeading(
+                          widget.following ? 'Takip ettiklerin' : 'Keşfet',
+                          widget.following
+                              ? Icons.favorite_border_rounded
+                              : Icons.auto_awesome_outlined),
                       const SizedBox(height: 14),
                       TextField(
                           controller: search,
@@ -156,15 +158,20 @@ class _FeedBrowserState extends State<FeedBrowser> {
                       label: const Text('Yeniden dene'))
                 ] else ...[
                   if (posts.isEmpty)
-                    Text(
+                    SalonEmpty(
                         widget.following
                             ? 'Takip ettiğin salon ve uzmanların paylaşımları burada görünecek.'
                             : 'Henüz paylaşım yok.',
-                        textAlign: TextAlign.center)
+                        Icons.collections_outlined,
+                        hint: widget.following
+                            ? 'Keşfet’ten yeni salonlar bulabilirsin.'
+                            : null)
                   else if (results.isEmpty)
-                    Text(more
-                        ? 'Yüklenen gönderilerde eşleşme yok.'
-                        : 'Eşleşen gönderi bulunamadı.'),
+                    SalonEmpty(
+                        more
+                            ? 'Yüklenen gönderilerde eşleşme yok.'
+                            : 'Eşleşen gönderi bulunamadı.',
+                        Icons.search_off_rounded),
                   if (more)
                     OutlinedButton.icon(
                         onPressed: () => fetch(),
